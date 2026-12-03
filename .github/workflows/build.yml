@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, so the build can version itself from the latest tag
+
+      - name: Prepare PowerShell module sources
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          Install-PSResource -Name ps2exe -Scope CurrentUser -TrustRepository
+
+      - name: Build EXE with PS2EXE
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          ./Build-Toolkit-Exe.ps1 -NoPrompt
+
+      - name: Upload DeployToolkit.exe artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/DeployToolkit.exe
+          archive: false
+          if-no-files-found: error

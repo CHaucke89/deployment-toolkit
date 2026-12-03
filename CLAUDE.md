@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A Windows PowerShell 5.1 WinForms app (one window, sidebar of seven pages) that sets up PCs for clinical study sites. It runs as `Install-Toolkit.ps1` or as `build\DeployToolkit.exe`, which PS2EXE builds from the same sources. `README.md` documents every page's behavior in detail; `USER-GUIDE.md` is the end-user guide with screenshots in `images\`.
+
+## Commands
+
+The app cannot run on Linux or in this container (`System.Windows.Forms` doesn't load in Linux `pwsh`). Use the `run-deployment-toolkit` skill in `.claude/skills/` for anything beyond the smoke test.
+
+```bash
+# Smoke test (~2 s, any pwsh): parses every .ps1, rejects PS7-only syntax, checks LoadOrder,
+# tests the pure helpers and Get-ResponseCode, and repeats the build's inlining step.
+pwsh -NoProfile -File .claude/skills/run-deployment-toolkit/smoke.ps1
+```
+
+There is no unit-test framework or linter beyond `smoke.ps1`. To check one helper, add a `Check` line to it.
+
+Real-window checks run on GitHub's `windows-latest`: `.github/workflows/screenshots.yml` runs on any push touching `Install-Toolkit.ps1`, `src/**` or the skill, drives the window with `driver.ps1` + `steps-default.ps1`, and prints PNGs as base64 in the log. Fetch them with `.claude/skills/run-deployment-toolkit/fetch-screenshots.sh <run-id>` (artifact downloads are blocked by the cloud proxy).
+
+On Windows only:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Toolkit.ps1          # self-elevates
+powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -NoPrompt   # -> build\DeployToolkit.exe
+```
+
+## Architecture
+
+- **Entry and loading.** `Install-Toolkit.ps1` handles params, exe-vs-script detection (`$isExe`, `$scriptDir`), self-elevation, then dot-sources every file listed in `src\LoadOrder.ps1` into one shared script scope and calls `$form.ShowDialog()`. All `src\` files share variables and functions; there are no modules.
+- **Build inlining.** `Build-Toolkit-Exe.ps1` replaces the block between `# __SOURCES_BEGIN__` and `# __SOURCES_END__` with the contents of each `LoadOrder.ps1` file, and replaces `$EmbeddedCsv = $null # __EMBEDDED_CSV__` with a sponsors.csv snapshot. Keep those marker lines intact, and keep `[void]$form.ShowDialog()` as the entry script's last statement block (`driver.ps1` cuts there).
+- **Load order matters.** `lib\` (no UI) loads first, then `ui\MainWindow.ps1` (form, `$tabs`, layout helpers), `ui\Progress.ps1`, `ui\Theme.ps1`, then `tabs\*.ps1`, and `ui\Shell.ps1` last. The order of `tabs\` entries is the sidebar order. A new file must be added to `LoadOrder.ps1` or it is missing from both the script and the exe.
+- **Pages.** Each `tabs\X.ps1` calls `New-Page 'Name' <MDL2 glyph>`, builds its controls with the `MainWindow.ps1` helpers (`New-Section`, `New-Label`, `New-Button -Primary`, `New-TextBox`, `Set-EnterButton`) against `$script:PageSize`/`$script:PageWidth`, and wires handlers. Pages are still `TabPage`s in a `TabControl` whose strip `Shell.ps1` hides; the sidebar sets `$tabs.SelectedTab`, so tabs refresh in `SelectedIndexChanged` handlers.
+- **Theme.** Colors come only from `$script:Theme` (`ui\Theme.ps1`, Light/Dark palettes, saved to `ProgramData\DeploymentToolkit\settings.json`). Use `Set-StatusLabel $label $text 'Good'|'Warn'|'Bad'` for status text and `Set-Role` for other non-default colors; never hard-code `Color::Red` etc. Controls created after load need `Set-ControlTheme`.
+- **Long work.** Blocking calls use `Enter-Busy`/`Exit-Busy` and `Invoke-WithProgress` (`ui\Progress.ps1`). Work that must not freeze the window (Windows Update, the GitHub release check, the `CapturePipe` response-code server) runs in a `[PowerShell]::Create()` runspace that writes to a `[hashtable]::Synchronized` and is polled by a `System.Windows.Forms.Timer`.
+- **Logging.** `Write-Log` (`lib\Log.ps1`) appends to `C:\ProgramData\DeploymentToolkit\Logs\DeployToolkit.log` and never throws. `Show-Message` logs and shows a message box. Pass passwords via `-Secret` so they are written as `****`.
+- **Versioning.** Without `-Version`, the build uses `git describe` on the newest `v*` tag (`v2.2.1` + 5 commits -> `2.2.1.5`, shown as `v2.2.1+5`); untagged is `0.0.0.0`, shown as `dev`. CI checks out with `fetch-depth: 0` for this.
+- **CI.** `build.yml` builds an unsigned `DeployToolkit.exe` with no sponsor list on every push.
+
+## Rules that bite
+
+- **Target Windows PowerShell 5.1.** No `? :`, `??`, `??=`, `&&`/`||` (smoke.ps1 catches these). In 5.1, `-Exclude`/`-Include` are ignored with `-LiteralPath`: filter by name with `Where-Object` instead. Native stderr becomes an error under `$ErrorActionPreference = 'Stop'`.
+- **Never delete `Registered_Users.sdf`.** Cleanup (`lib\CaptureCleanup.ps1`) protects it via `$script:CaptureProtectedFiles`; Set Site IDs only copies it to versions that lack one. Users are deleted only by the Users page's Delete button.
+- **`sponsors.csv` is sensitive client data** and is git-ignored. It must never be committed, printed in CI logs or uploaded as anything but the exe.
+- **The driver clicks for real.** `driver.ps1` renames computers, creates users and installs updates on its machine. Only run it on a throwaway CI runner.
+- **Screenshots use placeholder data.** Guide shots (`images\`) are retaken in the dark theme with `steps-guide.ps1` (`gh workflow run screenshots.yml --ref <branch> -f steps=.claude/skills/run-deployment-toolkit/steps-guide.ps1`).
+- **Response code.** `Get-ResponseCode` in `tabs\Capture.ps1` is a placeholder in this public copy; the real formula stays private.
+
+## Commits and PRs
+
+- Commit messages end with exactly `Assisted-by: Claude`. No `Co-Authored-By` or `Claude-Session` lines.
+- PR descriptions are a short list of what changed: no attribution lines, thread links, "Generated with Claude Code" footer, or how-to steps.
+- `gh pr create` fails in cloud sessions (GraphQL blocked); use `gh api repos/CHaucke89/deployment-toolkit/pulls -F draft=true ...`.
+- Comments are sparse and short; match the existing style.
