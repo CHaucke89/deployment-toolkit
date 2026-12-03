@@ -35,6 +35,7 @@ function Start-ReleaseWatch {
         param($Task)
         $r = $Task.State
         if ($Task.Error) { Write-Log "Update check failed: $($Task.Error)"; return }
+        if ($r.Unavailable) { Write-Log "Update check unavailable: release info answered HTTP $($r.Unavailable)"; return }
         if (-not (Test-NewerRelease $r.Tag $toolkitVersion)) { Write-Log "Update check: $verText is up to date (latest release $($r.Tag))"; return }
         Write-Log "Update check: $($r.Tag) is available"
         $script:hdrUpdate = New-Object System.Windows.Forms.LinkLabel

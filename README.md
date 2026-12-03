@@ -205,7 +205,7 @@ The **Dark theme** check box at the bottom of the sidebar switches the window be
 
 ### Update Check
 
-When the EXE starts (not `dev` builds or script runs), it asks GitHub for the latest release in the background with a 5-second timeout, so the window never waits for it. If that release is newer than the running version, the header shows a link next to the version (for example **Update available: v3.0.2**) that opens the release page. The result, or why the check failed (for example no network), is written to the log.
+When the EXE starts (not `dev` builds or script runs), it reads the latest version from a public gist that the release workflow updates, in the background with a 5-second timeout, so the window never waits for it. The repository is private, so it can't ask GitHub's releases API directly. If that version is newer than the running one, the header shows a link next to the version (for example **Update available: v3.0.2**) that opens the download page. The result, or why the check failed (for example no network), is written to the log. A 404, 401 or 403 is logged as "Update check unavailable" rather than an error.
 
 ### Log File
 

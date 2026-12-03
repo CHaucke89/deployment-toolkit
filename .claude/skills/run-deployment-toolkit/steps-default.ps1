@@ -84,6 +84,8 @@ $hdrVer = New-Label $header $verText 0 16 'Dim'
 Set-Mono $hdrVer
 $hdrVer.Left = $client.Width - $hdrVer.PreferredWidth - 16
 Set-ControlTheme $hdrVer
+# Reads the real version gist (text/plain JSON); any release after v3.0.0 shows the link.
+$realApi = $script:ReleaseApi
 $sw = [Diagnostics.Stopwatch]::StartNew(); Start-ReleaseWatch; $sw.Stop()
 Write-Host "release check start took $($sw.ElapsedMilliseconds) ms"
 Wait-ReleaseCheck
@@ -95,13 +97,21 @@ $chkDark.Checked = $true; Wait-UI 500
 Save-Shot 'update-link-dark'
 $chkDark.Checked = $false; Wait-UI 500
 
-# Unreachable server: logged, no second link.
+# Unreachable server: logged as an error, no second link.
 $header.Controls.Remove($hdrUpdate); $script:hdrUpdate = $null
 $script:ReleaseApi = 'https://nonexistent.invalid/releases/latest'
 Start-ReleaseWatch
 Wait-ReleaseCheck
 Write-Host "release check offline: error $($script:releaseCheck.Error)"
 if ($script:hdrUpdate) { throw 'No update link expected when the check fails' }
+
+# Missing or private repo (404): unavailable, not an error, no link.
+$script:ReleaseApi = 'https://api.github.com/repos/CHaucke89/no-such-repo-cdt/releases/latest'
+Start-ReleaseWatch
+Wait-ReleaseCheck
+Write-Host "release check 404: unavailable $($script:releaseCheck.State.Unavailable) error $($script:releaseCheck.Error)"
+if ($script:releaseCheck.Error -or $script:releaseCheck.State.Unavailable -ne 404 -or $script:hdrUpdate) { throw 'A 404 should mark the check unavailable with no error or link' }
+$script:ReleaseApi = $realApi
 Get-Content -LiteralPath $script:LogFile -Tail 40 | Select-String 'Update check' | ForEach-Object { Write-Host "log: $_" }
 
 # Background tasks: output, a toolkit function passed in, a thrown error, and the close prompt while a named one runs.
