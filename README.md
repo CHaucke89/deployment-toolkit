@@ -194,7 +194,7 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 
 ### Summary Tab
 
-- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is OK when every installed protocol uses SSO, and CHECK otherwise. Refreshes each time the tab is opened.
+- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is CHECK, unless every installed protocol uses SSO: then the row reads "N/A - SSO only" and is OK. Refreshes each time the tab is opened.
 - Lists installed protocols with their version, SSO use, and the Site ID last logged by Capture (`C:\ProgramData\ExampleImaging\DiagLib`). A cleaned version shows "Not set" until its Site ID is set again.
 - **Save Report** (technician initials required) saves a JPG picture of the window plus a `.txt` with the same name, containing every check, the protocols, initials and comments, and a copy of the toolkit log (`.log`, see [Log File](#log-file)).
 - **Open Log Folder** opens the toolkit's log folder (see [Log File](#log-file)).

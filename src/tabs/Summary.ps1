@@ -47,6 +47,7 @@ $summaryWork = {
     $users    = @(try { Get-SiteUsers } catch { })
     $State.InstallCount = $installs.Count
     $State.UserCount    = $users.Count
+    $State.Protocols    = @(Get-CaptureProtocols -WithSiteId)
     $State.Rows = [ordered]@{
         'Computer name'    = $env:COMPUTERNAME
         'Service tag'      = $info.ServiceTag
@@ -58,9 +59,8 @@ $summaryWork = {
         'LogMeIn'          = if (Test-LogMeInInstalled) { 'Installed' } else { 'Not installed' }
         'Resolve MDM'      = if (Test-ResolveMdmEnrolled) { 'Enrolled' } else { 'Not enrolled' }
         'Capture' = if ($installs.Count) { ($installs | ForEach-Object { $_.Display }) -join ', ' } else { 'Not installed' }
-        'Site users'       = '{0} in the SSCT group' -f $users.Count
+        'Site users'       = if (-not $users.Count -and (Test-SsoOnly $State.Protocols)) { 'N/A - SSO only' } else { '{0} in the SSCT group' -f $users.Count }
     }
-    $State.Protocols = @(Get-CaptureProtocols -WithSiteId)
 }
 
 function Add-StatusRow([string]$Check, [string]$Result, [string]$State) {
@@ -80,7 +80,7 @@ function Update-Summary {
     Add-StatusRow 'Checking...' 'Checking this computer...' ''
     $script:summaryTask = Start-BackgroundTask -Work $summaryWork `
         -Functions 'Get-MachineInfo', 'Get-CaptureInstalls', 'Get-SiteUsers', 'Get-WifiStatus', 'Get-BitLockerSummary',
-            'Test-LogMeInInstalled', 'Test-ResolveMdmEnrolled', 'Get-CaptureProtocols', 'Get-CaptureVersions', 'Get-SiteIdFromLogs' `
+            'Test-LogMeInInstalled', 'Test-ResolveMdmEnrolled', 'Get-CaptureProtocols', 'Get-CaptureVersions', 'Get-SiteIdFromLogs', 'Test-SsoOnly' `
         -Variables 'CaptureProgramRoot', 'CaptureDataRoot', 'SiteUserGroup' `
         -OnTick {
             param($Task)
