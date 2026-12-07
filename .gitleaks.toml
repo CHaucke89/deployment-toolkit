@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "sponsors-csv"
+description = "sponsors.csv is client data and must never be committed"
+path = '''(^|/)sponsors\.csv$'''

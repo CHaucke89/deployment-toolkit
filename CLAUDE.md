@@ -12,13 +12,21 @@ The app cannot run on Linux or in this container (`System.Windows.Forms` doesn't
 
 ```bash
 # Smoke test (~2 s, any pwsh): parses every .ps1, rejects PS7-only syntax, checks LoadOrder,
-# tests the pure helpers and Get-ResponseCode, and repeats the build's inlining step.
+# tests the pure helpers and Get-ResponseCode, repeats the build's inlining step, and fails on
+# variables the app reads but never assigns (misspelled control names).
 pwsh -NoProfile -File .claude/skills/run-deployment-toolkit/smoke.ps1
 ```
 
-There is no unit-test framework or linter beyond `smoke.ps1`. To check one helper, add a `Check` line to it.
+Where the PSScriptAnalyzer module is installed, `smoke.ps1` also runs its 5.1 compatibility rules from `PSScriptAnalyzerSettings.psd1` (the PowerShell Gallery is blocked in the cloud container, so there it prints `SKIP`).
 
-Real-window checks run on GitHub's `windows-latest`: `.github/workflows/screenshots.yml` runs on any push touching `Install-Toolkit.ps1`, `src/**` or the skill, drives the window with `driver.ps1` + `steps-default.ps1`, and prints PNGs as base64 in the log. Fetch them with `.claude/skills/run-deployment-toolkit/fetch-screenshots.sh <run-id>` (artifact downloads are blocked by the cloud proxy).
+Pester 5 tests in `tests\` cover the UI-free helpers in `src\lib\` (`<File>.Tests.ps1` tests `src\lib\<File>.ps1`). Anything that writes files uses `$TestDrive`; nothing touches users, tasks or the registry. Pester can't be installed in the cloud container, so they run in CI (`screenshots.yml`, Windows PowerShell 5.1). On Windows:
+
+```powershell
+Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99 -Scope CurrentUser -Force -SkipPublisherCheck
+Import-Module Pester -MaximumVersion 5.99; Invoke-Pester tests
+```
+
+Real-window checks run on GitHub's `windows-latest`: `.github/workflows/screenshots.yml` runs on any push touching `Install-Toolkit.ps1`, `src/**`, `tests/**` or the skill, runs the smoke test and Pester, drives the window with `driver.ps1` + `steps-default.ps1`, and prints PNGs as base64 in the log. Fetch them with `.claude/skills/run-deployment-toolkit/fetch-screenshots.sh <run-id>` (artifact downloads are blocked by the cloud proxy).
 
 On Windows only:
 
@@ -26,6 +34,13 @@ On Windows only:
 powershell -ExecutionPolicy Bypass -File .\Install-Toolkit.ps1          # self-elevates
 powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -NoPrompt   # -> build\DeployToolkit.exe
 ```
+
+## Claude Code setup
+
+- **Hooks** (`.claude/settings.json`, need `pwsh`). After an Edit/Write to a `.ps1`, `hooks/smoke-on-edit.ps1` runs the smoke test and hands FAIL lines back. Before `git`/`gh` commands, `hooks/check-attribution.ps1` blocks commit messages and PR bodies with attribution beyond `Assisted-by: Claude`. The `attribution` setting makes that trailer the default.
+- **Skills.** `/open-pr` (commit, push, draft PR the REST way) is user-only.
+- **Agent.** `pre-push-reviewer` reviews a branch before it is pushed.
+- **MCP.** `.mcp.json` adds `microsoft-learn` for WinForms, Windows Update Agent, BitLocker and MDM docs.
 
 ## Architecture
 
@@ -38,6 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -NoPrompt   # -
 - **Logging.** `Write-Log` (`lib\Log.ps1`) appends to `C:\ProgramData\DeploymentToolkit\Logs\DeployToolkit.log` and never throws. `Show-Message` logs and shows a message box. Pass passwords via `-Secret` so they are written as `****`.
 - **Versioning.** Without `-Version`, the build uses `git describe` on the newest `v*` tag (`v2.2.1` + 5 commits -> `2.2.1.5`, shown as `v2.2.1+5`); untagged is `0.0.0.0`, shown as `dev`. CI checks out with `fetch-depth: 0` for this.
 - **CI.** `build.yml` builds an unsigned `DeployToolkit.exe` with no sponsor list on every push.
+- **Secret scan.** `secret-scan.yml` runs gitleaks (default rules plus `.gitleaks.toml`'s `sponsors.csv` path rule) over the full history on every push, with `--redact`. A false positive goes in an `[allowlist]` in `.gitleaks.toml`, never a weaker scan.
 
 ## Rules that bite
 

@@ -10,7 +10,8 @@ two layers. Paths are relative to the repo root.
 
 - **`smoke.ps1`** runs anywhere `pwsh` exists (this container included) in about 2 seconds. It parses every
   `.ps1`, flags PowerShell 7-only syntax, checks `src\LoadOrder.ps1`, calls the pure helpers and
-  `Get-ResponseCode`, and repeats the build's inlining step and parses the result.
+  `Get-ResponseCode`, repeats the build's inlining step and parses the result, and fails on any variable the
+  app reads but never assigns (a misspelled control name).
 - **`driver.ps1`** opens the real window on Windows, runs a steps script against it, saves PNGs, and answers
   message boxes (saving each as `dialog-NN.png`). Agents run it on GitHub's `windows-latest` through
   `.github/workflows/screenshots.yml`, then pull the PNGs back out of the run log.

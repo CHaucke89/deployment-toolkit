@@ -1,5 +1,7 @@
 # Cross-platform smoke test (pwsh 7 on Linux/macOS/Windows). Needs no WinForms and changes nothing on the machine.
 # Usage, from the repo root: pwsh -NoProfile -File .claude/skills/run-deployment-toolkit/smoke.ps1
+# -Quick skips PSScriptAnalyzer (about 40 s), for the edit hook.
+param([switch]$Quick)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $src  = Join-Path $root 'src'
@@ -72,6 +74,52 @@ $inlined = ($order | ForEach-Object { Get-Content -LiteralPath (Join-Path $src (
 $single = $entry.Substring(0, $b) + $inlined + $entry.Substring($e + '# __SOURCES_END__'.Length)
 $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($single, [ref]$null, [ref]$errs)
 Check 'inlined single-file script parses' ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+
+# 6. Every variable the app reads is assigned somewhere, so a misspelled control name fails here instead of being $null at runtime.
+# Scope is ignored (all src files share one script scope), so this catches typos, not use-before-assign.
+$appFiles = @('Install-Toolkit.ps1') + @($order | ForEach-Object { 'src/' + ($_ -replace '\\', '/') })
+$asts = [ordered]@{}
+foreach ($rel in $appFiles) { $asts[$rel] = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $rel), [ref]$null, [ref]$null) }
+$isVar = { param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }
+function Get-VarName($v) { $v.VariablePath.UserPath -replace '^(script|global|local|private):', '' }
+$assigned = @{}
+foreach ($a in $asts.Values) {
+    foreach ($n in $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+        $targets = if ($n.Left -is [System.Management.Automation.Language.ArrayLiteralAst]) { $n.Left.Elements } else { @($n.Left) }
+        foreach ($t in $targets) {
+            while ($t -is [System.Management.Automation.Language.AttributedExpressionAst]) { $t = $t.Child }   # [int]$x = ...
+            if (& $isVar $t) { $assigned[(Get-VarName $t)] = $true }
+        }
+    }
+    foreach ($n in $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ParameterAst] }, $true)) { $assigned[(Get-VarName $n.Name)] = $true }
+    foreach ($n in $a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ForEachStatementAst] }, $true)) { $assigned[(Get-VarName $n.Variable)] = $true }
+}
+$automatic = '_', 'args', 'Error', 'ErrorActionPreference', 'false', 'foreach', 'HOME', 'input', 'LASTEXITCODE', 'Matches', 'MyInvocation',
+    'null', 'PSBoundParameters', 'PSCommandPath', 'PSItem', 'PSScriptRoot', 'PSVersionTable', 'switch', 'this', 'true'
+$unknown = foreach ($rel in $asts.Keys) {
+    foreach ($v in $asts[$rel].FindAll($isVar, $true)) {
+        $p = $v.VariablePath
+        if ($p.IsDriveQualified -and $p.DriveName -notin 'script', 'global', 'local', 'private') { continue }   # $env:X
+        $name = Get-VarName $v
+        if (-not $assigned.ContainsKey($name) -and $automatic -notcontains $name) { "`$$name ($rel line $($v.Extent.StartLineNumber))" }
+    }
+}
+Check 'every variable read is assigned somewhere' (@($unknown).Count -eq 0) (($unknown | Select-Object -First 10) -join '; ')
+
+# 7. PSScriptAnalyzer: commands and parameters Windows PowerShell 5.1 lacks. Skipped where the module isn't installed.
+if ($Quick) {
+    Write-Host 'SKIP PSScriptAnalyzer (-Quick)'
+} elseif (Get-Module -ListAvailable PSScriptAnalyzer) {
+    $settings = Join-Path $root 'PSScriptAnalyzerSettings.psd1'
+    foreach ($path in @((Join-Path $root 'Install-Toolkit.ps1'), $src)) {
+        foreach ($d in @(Invoke-ScriptAnalyzer -Path $path -Recurse -Settings $settings)) {
+            Check "5.1 compatible $($d.ScriptName):$($d.Line)" $false $d.Message
+        }
+    }
+    Check 'PSScriptAnalyzer ran' $true
+} else {
+    Write-Host 'SKIP PSScriptAnalyzer (not installed)'
+}
 
 Write-Host ''
 if ($fail) { Write-Host "$fail check(s) failed"; exit 1 } else { Write-Host 'All checks passed' }

@@ -10,6 +10,7 @@ on:
     paths:
       - Install-Toolkit.ps1
       - src/**
+      - tests/**
       - .claude/skills/run-deployment-toolkit/**
       - .github/workflows/screenshots.yml
 
@@ -25,6 +26,19 @@ jobs:
       - name: Smoke test
         shell: pwsh
         run: ./.claude/skills/run-deployment-toolkit/smoke.ps1
+
+      # Windows PowerShell 5.1, the version the toolkit runs on.
+      - name: Pester tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tests'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
 
       - name: Launch toolkit and take screenshots
         shell: powershell

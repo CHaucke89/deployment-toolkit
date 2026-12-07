@@ -27,12 +27,14 @@ This is a public, generic copy of a private repository. Company and product name
 - `src\lib\`: UI-free helpers (validation, sponsor CSV, USB discovery, Capture cleanup, local users, status checks, logging).
 - `src\ui\`: Main window and layout helpers, sidebar/header/status bar (`Shell.ps1`), shared progress/message helpers and the light/dark theme.
 - `src\tabs\`: One file per tab (Computer, Remote Access, Capture, Users, Cleanup Tool, Summary, Scripts).
+- `tests\`: Pester 5 tests for the `src\lib\` helpers (run in CI by `screenshots.yml`).
 - `USER-GUIDE.md`: User guide for each tab, with screenshots in `images\`.
 - `Build-Toolkit-Exe.ps1`: Inlines `src\` into the entry script and builds a single `DeployToolkit.exe` using PS2EXE.
 - `assets\toolkit.ico`: Icon embedded into the EXE (file icon, window and taskbar). Required by the build.
 - `LICENSE`: MIT License.
 - `build_bypass.cmd`: Convenience wrapper to run the build script with execution policy bypass (run it from the repo folder).
 - `.github/workflows/build.yml`: Builds EXE on every push and uploads it as an artifact.
+- `.github/workflows/secret-scan.yml`: Scans the full git history for secrets with gitleaks on every push (`.gitleaks.toml` adds a rule for `sponsors.csv`).
 
 ## Requirements
 
@@ -146,6 +148,14 @@ Workflow: `.github/workflows/build.yml`
 - Runner: `windows-latest`.
 - Action: runs `Build-Toolkit-Exe.ps1` (versioned from the latest tag, for example `v2.2.1+5`), without a sponsor list or signing.
 - Artifact: `DeployToolkit.exe` (uploaded as the exe itself, not a zip).
+
+### Secret Scan Workflow
+
+Workflow: `.github/workflows/secret-scan.yml`
+
+- Trigger: every push (plus manual dispatch).
+- Runner: `ubuntu-latest`.
+- Action: runs gitleaks with its default rules over every commit, with findings redacted in the log. `.gitleaks.toml` also fails the scan when any `sponsors.csv` is committed.
 
 ## How the Toolkit Works
 

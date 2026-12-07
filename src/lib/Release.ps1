@@ -5,10 +5,11 @@ $script:ReleaseApi = 'https://gist.githubusercontent.com/CHaucke89/94020f9a3ad46
 
 # True when release tag $Tag (v3.0.2) is newer than file version $Current (3.0.1.5). Missing parts count as 0.
 function Test-NewerRelease([string]$Tag, [string]$Current) {
-    $parts = foreach ($s in ($Tag -replace '^v', ''), $Current) {
+    $parts = @()
+    foreach ($s in ($Tag -replace '^v', ''), $Current) {
         $v = $null
         if (-not [version]::TryParse($s, [ref]$v)) { return $false }
-        New-Object version($v.Major, $v.Minor, [math]::Max($v.Build, 0), [math]::Max($v.Revision, 0))
+        $parts += New-Object version($v.Major, $v.Minor, [math]::Max($v.Build, 0), [math]::Max($v.Revision, 0))
     }
     return $parts[0] -gt $parts[1]
 }
