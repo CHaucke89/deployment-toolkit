@@ -76,6 +76,14 @@ function Save-PhotographerPassword([string]$Password) {
     [System.IO.File]::WriteAllBytes($script:PhotographerPassFile, $bytes)
 }
 
+# Sets the account's password and saves the toolkit's copy. Returns '' or why the copy could not be saved.
+function Set-PhotographerPassword([string]$Password) {
+    $secure = ConvertTo-SecureString $Password -AsPlainText -Force
+    Set-LocalUser -Name 'Site Photographer' -Password $secure -PasswordNeverExpires $true -UserMayChangePassword $false -ErrorAction Stop
+    try { Save-PhotographerPassword $Password; return '' }
+    catch { return $_.Exception.Message }
+}
+
 # The saved password, or '' if the toolkit never set one (or the file can't be read).
 function Get-PhotographerPassword {
     try {

@@ -2,21 +2,14 @@
 
 $tabSummary = New-Page 'Summary' 0xE9D9
 
-function New-ListView($Parent, [int]$Height, [object[]]$Columns) {
-    $lv = New-Object System.Windows.Forms.ListView
-    $lv.View          = 'Details'
-    $lv.FullRowSelect = $true
-    $lv.HeaderStyle   = 'Nonclickable'
-    $lv.Location      = New-Object System.Drawing.Point(0, 26)
-    $lv.Size          = New-Object System.Drawing.Size($script:PageWidth, $Height)
-    foreach ($c in $Columns) { [void]$lv.Columns.Add($c[0], $c[1]) }
-    $Parent.Controls.Add($lv)
-    return $lv
-}
-
 $grpChecks = New-Section $tabSummary 'Checks' 14 290
 $statusView = New-ListView $grpChecks 264 @(@('Check', 170), @('Result', 340), @('Status', 90))
 Set-Role $statusView 'Status'
+$checksHint = New-Label $grpChecks 'Double-click a row to open its page' 0 0 'Dim'
+# The page isn't on the form yet, so set the font it will inherit before measuring.
+$checksHint.Font = $script:UiFont
+$checksHint.Left = $script:PageWidth - $checksHint.PreferredWidth
+$checksHint.BringToFront()
 $grpProtocols = New-Section $tabSummary 'Protocols' 312 90
 $protocolView = New-ListView $grpProtocols 64 @(@('Protocol', 220), @('Version', 120), @('Site ID', 150), @('SSO', 75))
 
@@ -38,6 +31,13 @@ $btnReport         = New-Button $tabSummary 'Save Report' 506 488 -Primary
 Set-EnterButton $initialsBox $btnReport
 
 $script:BadgeText = @{ Good = 'OK'; Warn = 'CHECK'; Bad = 'ACTION' }
+$script:PageStates = @{}
+
+# Colors the sidebar dots (Shell.ps1) from the latest check.
+function Set-PageStates([hashtable]$States) {
+    $script:PageStates = $States
+    foreach ($b in $script:NavButtons) { $b.Invalidate() }
+}
 
 # Gathers everything on a background task; reading BitLocker, Wi-Fi and the users can take several seconds.
 $summaryWork = {
@@ -89,10 +89,12 @@ function Update-Summary {
             param($Task)
             $btnSummaryRefresh.Enabled = $true
             $btnReport.Enabled = $true
+            $script:summaryDoneAt = Get-Date
             $statusView.Items.Clear()
             if ($Task.Error) {
                 Add-StatusRow 'Error' "Could not check this computer: $($Task.Error)" 'Bad'
                 Write-Log "Summary check failed: $($Task.Error)" 'ERROR'
+                Set-PageStates @{}
                 return
             }
             $rows = $Task.State.Rows
@@ -113,6 +115,7 @@ function Update-Summary {
                 [void]$item.SubItems.Add($(if ($p.SSO) { 'Yes' } else { 'No' }))
                 [void]$protocolView.Items.Add($item)
             }
+            Set-PageStates (Get-PageStates $states $Task.State.Protocols)
         }
 }
 
@@ -139,9 +142,24 @@ $btnLogFolder.Add_Click({
         Show-Message "Could not open the log folder:`n$script:LogDir`n$($_.Exception.Message)" 'Error'
     }
 })
-$tabs.Add_SelectedIndexChanged({
-    if ($tabs.SelectedTab -eq $tabSummary) { Update-Summary }
+# Opens the page that fixes a check (Status.ps1's CheckPages); a protocol row opens the Cleanup Tool for its Site ID.
+function Open-CheckPage([string]$Name) {
+    $page = $tabs.TabPages | Where-Object { $_.Text -eq $Name } | Select-Object -First 1
+    if ($page) { $tabs.SelectedTab = $page }
+}
+$statusView.Add_DoubleClick({
+    $item = $statusView.SelectedItems | Select-Object -First 1
+    if ($item -and $script:CheckPages[$item.Text]) { Open-CheckPage $script:CheckPages[$item.Text] }
 })
+$protocolView.Add_DoubleClick({ Open-CheckPage $script:SiteIdPage })
+
+# The Summary checks again each time it opens. The sidebar dots come from the same check, so it also runs at
+# launch and, at most every 10 seconds, when leaving another page, to catch what was just fixed there.
+$script:summaryDoneAt = [datetime]::MinValue
+$tabs.Add_SelectedIndexChanged({
+    if ($tabs.SelectedTab -eq $tabSummary -or ((Get-Date) - $script:summaryDoneAt).TotalSeconds -ge 10) { Update-Summary }
+})
+$form.Add_Load({ Update-Summary })
 
 # Saves a JPG picture of the window, plus a .txt and a copy of the toolkit log with the same name.
 $btnReport.Add_Click({

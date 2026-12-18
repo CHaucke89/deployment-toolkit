@@ -18,6 +18,7 @@ $hdrComputer = New-Label $header $env:COMPUTERNAME ($hdrSep.Left + $hdrSep.Prefe
 $hdrComputer.Font = New-Object System.Drawing.Font('Consolas', 10.5)
 
 # Release builds show the tag (v2.2.1); builds after it add the commit count (v2.2.1+5); untagged builds show dev.
+$hdrVer = $null
 if ($isExe) {
     $v = $null
     [void][version]::TryParse($toolkitVersion, [ref]$v)
@@ -45,11 +46,91 @@ function Start-ReleaseWatch {
         $hdrUpdate.LinkBehavior = 'HoverUnderline'
         $hdrUpdate.Add_LinkClicked({ Start-Process $this.Tag })
         $header.Controls.Add($hdrUpdate)
-        $hdrUpdate.Location = New-Object System.Drawing.Point(($hdrVer.Left - $hdrUpdate.PreferredWidth - 12), 16)
         Set-ControlTheme $hdrUpdate
+        Update-HeaderRight
     }
 }
 if ($isExe -and $verText -ne 'dev') { Start-ReleaseWatch }
+
+# Pre-flight badge (lib\Preflight.ps1): what is missing before a setup starts. Clicking it lists each item and
+# opens the page that fixes it.
+$hdrPreflight = New-Label $header '' 0 15 'BadgeGood'
+$hdrPreflight.Visible = $false
+$hdrPreflight.Cursor  = [System.Windows.Forms.Cursors]::Hand
+$preflightTip  = New-Object System.Windows.Forms.ToolTip
+$preflightMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$preflightMenu.ShowImageMargin = $false
+$script:PreflightIssues = @()
+
+# Places the header's right-hand items from the right edge: version, update link, pre-flight badge.
+function Update-HeaderRight {
+    $right = $client.Width - 16
+    if ($hdrVer) { $right = $hdrVer.Left - 12 }
+    if ($script:hdrUpdate) {
+        $hdrUpdate.Left = $right - $hdrUpdate.PreferredWidth
+        $hdrUpdate.Top  = 16
+        $right = $hdrUpdate.Left - 12
+    }
+    $hdrPreflight.Left = $right - $hdrPreflight.PreferredWidth
+}
+
+function Start-Preflight {
+    if ($script:preflightTask -and -not $script:preflightTask.Done) { return }
+    $script:preflightTask = Start-BackgroundTask -ArgumentList $sponsors.Count -Work {
+        param($State, $SponsorCount)
+        $State.Facts = Get-PreflightFacts $SponsorCount
+    } -Functions 'Get-PreflightFacts', 'Find-ScriptsFile', 'Test-InternetConnected', 'Get-UsbDriveRoots', 'Get-CaptureInstalls',
+        'Get-SystemDriveFreeGB', 'Test-RestartPending' `
+      -Variables 'HelperScripts', 'MdmPackage', 'scriptDir', 'CaptureProgramRoot' -OnDone {
+        param($Task)
+        if ($Task.Error) { Write-Log "Pre-flight check failed: $($Task.Error)" 'WARN'; return }
+        Show-PreflightResult @(Get-PreflightIssues $Task.State.Facts)
+    }
+}
+
+function Show-PreflightResult([object[]]$Issues) {
+    $script:PreflightIssues = $Issues
+    if ($Issues.Count) {
+        $noun = if ($Issues.Count -eq 1) { 'ISSUE' } else { 'ISSUES' }
+        $hdrPreflight.Text = '{0} PRE-FLIGHT {1} {2}' -f $Issues.Count, $noun, [char]0x25BE
+        Set-Role $hdrPreflight 'BadgeWarn'
+        $preflightTip.SetToolTip($hdrPreflight, (($Issues | ForEach-Object { $_.Text }) -join "`n"))
+        Write-Log "Pre-flight: $(($Issues | ForEach-Object { $_.Text }) -join '; ')" 'WARN'
+    } else {
+        $hdrPreflight.Text = 'PRE-FLIGHT OK {0}' -f [char]0x25BE
+        Set-Role $hdrPreflight 'BadgeGood'
+        $preflightTip.SetToolTip($hdrPreflight, 'Nothing missing. Click to check again.')
+        Write-Log 'Pre-flight: nothing missing'
+    }
+    Set-ControlTheme $hdrPreflight
+    $hdrPreflight.Visible = $true
+    Update-HeaderRight
+}
+
+# Built when opened, so the menu follows the current theme.
+$hdrPreflight.Add_Click({
+    $t = $script:Theme
+    $preflightMenu.Items.Clear()
+    $preflightMenu.BackColor = $t.Surface
+    $preflightMenu.ForeColor = $t.Text
+    foreach ($issue in $script:PreflightIssues) {
+        $text = "$script:Dot  $($issue.Text)"
+        if ($issue.Page) { $text += "  (go to $($issue.Page))" }
+        $item = $preflightMenu.Items.Add($text)
+        $item.ForeColor = $t.Warn
+        $item.Tag = $issue.Page
+        $item.Add_Click({
+            $name = $this.Tag
+            $page = $tabs.TabPages | Where-Object { $_.Text -eq $name } | Select-Object -First 1
+            if ($page) { $tabs.SelectedTab = $page }
+        })
+    }
+    if ($script:PreflightIssues.Count) { [void]$preflightMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
+    $again = $preflightMenu.Items.Add('Check again')
+    $again.Add_Click({ Start-Preflight })
+    $preflightMenu.Show($hdrPreflight, (New-Object System.Drawing.Point(0, $hdrPreflight.Height)))
+})
+Start-Preflight
 
 # --- Pages ---
 $content = New-Panel $form '' ($script:SideWidth + 1) $bodyTop $script:PageSize.Width $bodyHeight
@@ -92,6 +173,16 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
         if (-not $iconFont -or -not $sender.Tag.Icon) { return }
         $r = New-Object System.Drawing.Rectangle(16, 0, 20, $sender.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$sender.Tag.Icon, $iconFont, $r, $sender.ForeColor, $script:CenterFlags)
+    })
+    # Status dot from the Summary's checks (Summary.ps1's Set-PageStates): worst of the page's checks.
+    $b.Add_Paint({
+        param($sender, $e)
+        $state = $script:PageStates[$sender.Tag.Page.Text]
+        if (-not $state) { return }
+        $e.Graphics.SmoothingMode = 'AntiAlias'
+        $dot = New-Brush $script:Theme[$state]
+        $e.Graphics.FillEllipse($dot, ($sender.Width - 22), [int](($sender.Height - 8) / 2), 8, 8)
+        $dot.Dispose()
     })
     $sidebar.Controls.Add($b)
     $script:NavButtons += $b

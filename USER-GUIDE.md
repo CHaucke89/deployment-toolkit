@@ -9,10 +9,12 @@ the job. This guide explains what each page is for and how to use it.
 Have these ready:
 
 - A USB drive with the Capture installer folders (each with a `setup.exe`).
-- The sponsor list for LogMeIn: a `sponsors.csv` next to `DeployToolkit.exe`. A
-  `DeployToolkit.exe` built on your own computer can have the list built in (the build
-  asks for the file); downloaded releases do not.
-- The `Scripts` folder next to `DeployToolkit.exe`, for the helper scripts and Resolve MDM.
+- (Optional) The sponsor list for LogMeIn: a `sponsors.csv` next to `DeployToolkit.exe` (only
+  needed if the required sponsor is not listed in the embedded sponsor list).
+- (Optional) The `Scripts` folder next to `DeployToolkit.exe` if not already present
+  (should not be necessary on a newly imaged laptop; it will be found automatically).
+- The site's `site-profile.json`, on the USB drive or next to `DeployToolkit.exe`, if
+  you want the **Setup** page to do the work (see [Setup](#setup)).
 - A network connection (LogMeIn is downloaded during install).
 
 Double-click `DeployToolkit.exe` and click **Yes** if Windows asks for administrator
@@ -21,12 +23,21 @@ rights.
 ### The Window
 
 - **Header**: the app name, this computer's name and, on the right, the
-  toolkit version (for example `v2.2.1`, or `v2.2.1+5` for a build made 5
+  toolkit version (for example `v4.0.1`, or `v4.0.1+5` for a build made 5
   changes after that release). When a newer release is out, **Update
   available** shows next to the version; click it to open the release page.
+- **Pre-flight badge**: left of the version, the toolkit says whether
+  anything is missing before you start (a pending restart, no internet, low
+  disk space, no sponsor list, no `Scripts` folder, no USB drive).
+  **PRE-FLIGHT OK** is green; **2 PRE-FLIGHT ISSUES** is amber. Hover over it to
+  see the list, or click it to pick an issue and go to the page that fixes
+  it. **Check again** in the same list runs the check again.
 - **Sidebar**: pick a page on the left. **Dark theme** at the bottom
   switches to dark colors (as in the pictures below); the toolkit remembers
-  the choice the next time it opens.
+  the choice the next time it opens. A colored dot next to a page shows
+  how its checks on the **Summary** page stand: green is done, amber is
+  worth a look, red needs fixing. The dots update when the toolkit opens
+  and as you move between pages.
 - **Status bar**: shows what the toolkit is doing (or **Ready**) and where
   its log file is.
 
@@ -34,11 +45,58 @@ Pressing **Enter** in a text box clicks the button next to it (for example
 **Rename Computer**). There is no Close button: close the toolkit with the
 **X** in the title bar or press **Esc**.
 
+## Setup
+
+The first page shows what this computer still needs, from the site's
+profile, and can do it all for you.
+
+![Setup page during Run All, installing Capture](images/01-setup.png)
+
+- Put the site's `site-profile.json` next to `DeployToolkit.exe` or on the USB drive
+  (in the drive's top folder). The toolkit finds it on its own; to use
+  another one, click **Load Profile...**.
+- To make a profile, click **New Profile**; to change the one in use, click
+  **Edit Profile**. Fill in the form: the computer name is built from the
+  study billing code, site number and laptop number (for example
+  `ABC123X045-1`; use 2 for a replacement laptop), **Photographer** is
+  the Site Photographer password (letters only, stored in plain text in
+  the profile), and time zone, sponsor and scripts are picked from lists.
+  **Scan USB** lists the installers on the drive; tick the ones the site
+  needs. Click **Save...** and save it to the USB drive's top folder as
+  `site-profile.json`.
+- To make profiles without the toolkit, for example at your desk, use
+  `DeployToolkit-ProfileEditor.exe`. It is the same form, needs no administrator
+  rights, and has **New** and **Open...** buttons for working on several
+  profiles, and its own **Dark theme** box. Closing it with unsaved changes
+  asks first.
+
+  ![Site Profile Editor](images/09-profile-editor.png)
+
+- The site number and file show under **Site profile**. If parts of the file
+  can't be used (for example a time zone or sponsor that doesn't exist), an
+  amber line says so; hover over it for the list.
+- **Steps** lists everything the profile asks for, in the order Run All does
+  them: computer name, Photographer password, time zone, a restart,
+  LogMeIn, Capture installers, site users, scripts and Resolve
+  MDM. Each one shows **DONE** or **TO DO**.
+- Double-click a step, or select it and click **Go to Page**, to open the
+  page where you do it. The list checks again each time you come back.
+- **Run All** does every step marked **TO DO**, one after another, while
+  you keep using the toolkit. **Run Step** does only the selected one. Each
+  step shows **RUNNING**, then **DONE** or **FAILED** with the reason. If a
+  step fails, the run stops there so you can fix it and run again; steps
+  already done are skipped.
+- After the rename, Run All restarts the computer. Sign in again with the
+  same account: the toolkit opens on the Setup page and carries on with the
+  rest by itself.
+- When an install needs a restart, the toolkit offers one at the end and opens
+  again on the Setup page after you sign in.
+
 ## Computer
 
 Basic computer settings.
 
-![Computer page](images/01-computer.png)
+![Computer page](images/02-computer.png)
 
 - **Rename Computer**: type the new name (up to 15 letters, digits or
   hyphens) and click **Rename Computer**. Until you restart, **Current**
@@ -65,7 +123,7 @@ Basic computer settings.
 
 Sets up remote support.
 
-![Remote Access page](images/02-remote-access.png)
+![Remote Access page](images/03-remote-access.png)
 
 - **LogMeIn**: choose the study sponsor and click **Install LogMeIn**. The
   toolkit downloads and installs LogMeIn into that sponsor's account. The
@@ -85,7 +143,7 @@ Sets up remote support.
 Installs Capture and provides a PowerShell implementation of the Response Code Generator
 for registering users.
 
-![Capture page after a scan, with response code filled in](images/03-capture.png)
+![Capture page after a scan, with response code filled in](images/04-capture.png)
 
 1. Insert the USB drive. The toolkit scans it the first time you open the
    page. Click **Scan USB** to scan again. If the installer is somewhere
@@ -94,7 +152,8 @@ for registering users.
 2. Pick an installer from the list. Versions already installed on this
    computer show in **green**; versions not yet installed show in the normal
    text color. The legend under the list says the same.
-3. Click **Install Selected**. The installer runs silently and the toolkit
+3. Click **Install Selected**. The installer runs silently in the background
+   with a running timer, so you can keep using the other pages. The toolkit
    reports when it is done or if a restart is needed.
 
 **Request / Response Codes.** The toolkit calculates the response code from
@@ -110,7 +169,7 @@ whether auto-fill is functioning properly.
 Manages the Windows accounts that site staff sign in with. This page won't be
 used much as we move to SSO.
 
-![Users page](images/04-users.png)
+![Users page](images/05-users.png)
 
 - **Create site user**: enter first and last name (and a prefix if
   needed). The username fills in automatically and can be edited. The
@@ -129,7 +188,7 @@ used much as we move to SSO.
 
 Removes leftover Capture data to prep for shipment.
 
-![Cleanup Tool page](images/05-cleanup.png)
+![Cleanup Tool page](images/06-cleanup.png)
 
 - Versions that still have site data are listed under **Needs cleanup** and
   are already ticked. Click **Clean Selected** and confirm.
@@ -145,14 +204,15 @@ Registered users are always kept.
 
 A final check of the whole setup, and the QC report.
 
-![Summary page](images/06-summary.png)
+![Summary page](images/07-summary.png)
 
 1. Review the **Checks** list: computer name, service tag, model, date and
    time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, Capture versions and site users. Each status has a tag: **OK** (green),
    **CHECK** (amber, worth a look) or **ACTION** (red, needs fixing). Under
    **Protocols**, each installed protocol shows its version, Site ID and
    whether it uses SSO. The page checks again each time you open it; click
-   **Refresh** to check again yourself.
+   **Refresh** to check again yourself. Double-click a check (or a
+   protocol) to go to the page that fixes it.
 2. Enter your initials and any comments.
 3. Click **Save Report** and pick where to save it. It saves a picture of
    the window (JPG), a text file with the same details and a copy of the
@@ -166,7 +226,7 @@ something went wrong. Passwords are never written to the log.
 
 Turns the helper scripts on or off.
 
-![Scripts page](images/07-scripts.png)
+![Scripts page](images/08-scripts.png)
 
 For the Reboot script, BGInfo and the Windows Update script, the page shows
 **On**, **Off** or **Not installed**. Use **Install**, **Turn On** or
@@ -184,3 +244,6 @@ so and **Install** is greyed out.
 | Capture install reports an error code | Run that installer's `setup.exe` from the USB drive by hand. |
 | Request code does not fill in | Type the request code from Capture into the **Request code** box. |
 | Summary shows a Site ID as "Not set" | Use **Set Site IDs** on the Cleanup Tool page. |
+| Setup says no `site-profile.json` was found | Put it in the USB drive's top folder or next to `DeployToolkit.exe` and click **Refresh**, or click **Load Profile...** and pick it. |
+| A Setup step shows **FAILED** | Read the reason in the row, fix it (or do it on the step's page), click **Refresh**, then **Run All** again. |
+| Setup did not carry on after the restart | Sign in with the same account that started Run All. If the toolkit says Windows is not using the new name yet, restart again, then click **Run All**. |

@@ -52,6 +52,7 @@ $tabs.Add_SelectedIndexChanged({
 $btnClean.Add_Click({
     $selected = @($dirtyList.SelectedItems)
     if ($selected.Count -eq 0) { return }
+    if (-not (Test-CaptureInstallIdle)) { return }
 
     $names = ($selected | ForEach-Object { $_.Display }) -join "`n"
     $confirm = [System.Windows.Forms.MessageBox]::Show($form,
@@ -95,6 +96,7 @@ $btnClean.Add_Click({
 # Opens every installed version so the Site ID can be set. First copies Registered_Users.sdf to versions
 # that have none (never overwriting one), so all versions know the site's users.
 $btnSiteIds.Add_Click({
+    if (-not (Test-CaptureInstallIdle)) { return }
     $installs = @(Get-CaptureInstalls)
     if ($installs.Count -eq 0) {
         Show-Message "No Capture installation found under:`n$script:CaptureProgramRoot" 'Warning'

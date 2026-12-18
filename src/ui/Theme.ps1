@@ -79,6 +79,8 @@ function Set-NativeTheme($Control, [bool]$Dark, [bool]$TitleBar = $false) {
     } catch { }
 }
 
+$script:TitleBarPending = New-Object System.Collections.Generic.HashSet[object]
+
 function New-Brush($Color) { [System.Drawing.SolidBrush]::new($Color) }
 
 $script:CellFlags   = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix'
@@ -229,7 +231,12 @@ function Set-ControlTheme($Control) {
     } elseif ($Control -is [System.Windows.Forms.Form]) {
         $Control.BackColor = $t.Back
         $Control.ForeColor = $t.Text
-        Set-NativeTheme $Control $dark $true
+        # Reading Handle would create a hidden window (the progress window) that a later ShowDialog() can pick
+        # as its owner, so a form without a handle gets its title bar when the handle is created.
+        if ($Control.IsHandleCreated) { Set-NativeTheme $Control $dark $true }
+        elseif ($script:TitleBarPending.Add($Control)) {
+            $Control.Add_HandleCreated({ Set-NativeTheme $this $script:Theme.Dark $true })
+        }
     } else {
         switch -Wildcard ($role) {
             'Side'    { $Control.BackColor = $t.Side }

@@ -4,19 +4,20 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <p align="center">
-  <img src="images/01-computer.png" width="500" alt="Deployment Toolkit showing the Computer page in the dark theme">
+  <img src="images/01-setup.png" width="500" alt="Deployment Toolkit showing the Setup page in the dark theme">
 </p>
 
 Windows deployment toolkit for common machine-setup tasks in one GUI:
 
+- Run a whole site setup from a site profile (`site-profile.json`) with **Run All**, which restarts mid-run and carries on after sign-in. Profiles are made in a form in the toolkit or in the standalone `DeployToolkit-ProfileEditor.exe`.
 - Rename the computer, set the `Site Photographer` password, set the time zone and sync the clock, and check for and install Windows updates.
 - Create, reset and delete SSCT site users, and create the `SharedAdmin` account.
 - Install LogMeIn using a sponsor-specific Deploy ID from a CSV file, enroll in Resolve MDM, and manage the helper scripts.
 - Find and run Capture `setup.exe` installers from USB drives, or browse to one anywhere else.
 - Clean Capture site databases, set Site IDs, and force SSCT users to change passwords.
-- Check the machine's status and save a QC report.
+- Check the machine's status and save a QC report, with status dots in the sidebar and a pre-flight check in the header.
 
-The toolkit can run as a PowerShell script or as a packaged executable (`DeployToolkit.exe`). For how to use each page, see the [User Guide](USER-GUIDE.md).
+The toolkit can run as a PowerShell script or as a packaged executable (`DeployToolkit.exe`). Long jobs (installs, Windows Update, status checks) run in the background, so the window stays usable. For how to use each page, see the [User Guide](USER-GUIDE.md).
 
 This is a public, generic copy of a private repository. Company and product names, client data (the sponsor list), the response code calculation, code signing and releases are left out; screenshots use placeholder data.
 
@@ -24,12 +25,13 @@ This is a public, generic copy of a private repository. Company and product name
 
 - `Install-Toolkit.ps1`: Entry point (startup, elevation, loads `src\`).
 - `src\LoadOrder.ps1`: Ordered list of source files to load (also used by the build).
-- `src\lib\`: UI-free helpers (validation, sponsor CSV, USB discovery, Capture cleanup, local users, status checks, logging).
-- `src\ui\`: Main window and layout helpers, sidebar/header/status bar (`Shell.ps1`), shared progress/message helpers and the light/dark theme.
-- `src\tabs\`: One file per tab (Computer, Remote Access, Capture, Users, Cleanup Tool, Summary, Scripts).
+- `Profile-Editor.ps1` and `src\ProfileEditorLoadOrder.ps1`: The standalone site profile editor (`DeployToolkit-ProfileEditor.exe`), built from the same `src\` files as the Setup page's editor.
+- `src\lib\`: UI-free helpers (validation, sponsor CSV, USB discovery, Capture cleanup, local users, status and pre-flight checks, site profiles and the Setup run, restart/reopen, update check, logging).
+- `src\ui\`: Main window and layout helpers, sidebar/header/status bar (`Shell.ps1`), shared progress/message helpers, background tasks, the light/dark theme and the site profile editor.
+- `src\tabs\`: One file per page (Setup, Computer, Remote Access, Capture, Users, Cleanup Tool, Summary, Scripts).
 - `tests\`: Pester 5 tests for the `src\lib\` helpers (run in CI by `screenshots.yml`).
-- `USER-GUIDE.md`: User guide for each tab, with screenshots in `images\`.
-- `Build-Toolkit-Exe.ps1`: Inlines `src\` into the entry script and builds a single `DeployToolkit.exe` using PS2EXE.
+- `USER-GUIDE.md`: User guide for each page, with screenshots in `images\`.
+- `Build-Toolkit-Exe.ps1`: Inlines `src\` into each entry script and builds `DeployToolkit.exe` and `DeployToolkit-ProfileEditor.exe` using PS2EXE.
 - `assets\toolkit.ico`: Icon embedded into the EXE (file icon, window and taskbar). Required by the build.
 - `LICENSE`: MIT License.
 - `build_bypass.cmd`: Convenience wrapper to run the build script with execution policy bypass (run it from the repo folder).
@@ -45,6 +47,7 @@ This is a public, generic copy of a private repository. Company and product name
 - Network access to download LogMeIn MSI.
 - Optional: `sponsors.csv` next to script/EXE (needed for LogMeIn on the Remote Access tab unless one was embedded at build time).
 - Optional: a `Scripts` folder next to script/EXE for the helper scripts and Resolve MDM (see [Scripts Folder](#scripts-folder)).
+- Optional: a `site-profile.json` next to script/EXE or at the root of a USB drive, for the Setup page (see [Setup Tab](#setup-tab)).
 
 ### Local EXE Build
 
@@ -137,6 +140,7 @@ What the build does:
 Output:
 
 - `build\DeployToolkit.exe`
+- `build\DeployToolkit-ProfileEditor.exe` (the standalone profile editor; same steps, without the admin manifest)
 
 ## GitHub Actions
 
@@ -147,7 +151,7 @@ Workflow: `.github/workflows/build.yml`
 - Trigger: every push (plus manual dispatch).
 - Runner: `windows-latest`.
 - Action: runs `Build-Toolkit-Exe.ps1` (versioned from the latest tag, for example `v2.2.1+5`), without a sponsor list or signing.
-- Artifact: `DeployToolkit.exe` (uploaded as the exe itself, not a zip).
+- Artifacts: `DeployToolkit.exe` and `DeployToolkit-ProfileEditor.exe` (each uploaded as the exe itself, not a zip).
 
 ### Secret Scan Workflow
 
@@ -158,6 +162,52 @@ Workflow: `.github/workflows/secret-scan.yml`
 - Action: runs gitleaks with its default rules over every commit, with findings redacted in the log. `.gitleaks.toml` also fails the scan when any `sponsors.csv` is committed.
 
 ## How the Toolkit Works
+
+### Setup Tab
+
+The first page. It reads a site profile, `site-profile.json`, from the toolkit's folder or else the root of a USB drive (**Load Profile...** picks one anywhere), and lists each step the profile asks for with **DONE** or **TO DO** for this computer. **New Profile** and **Edit Profile** open a form (`ui\ProfileEditor.ps1`) that writes the file, so nobody edits JSON by hand: the computer name comes from the study billing code, site number and laptop number (`<code>X<site>-<laptop>`, 1 unless it is a replacement), time zones, sponsors and scripts are picked from lists, and **Scan USB** lists installer folders. **Go to Page** (or double-clicking a step) opens the page that does it. The page checks again each time it is opened. Every field is optional:
+
+```json
+{
+  "Site": "045",
+  "ComputerName": "ABC123X045-1",
+  "PhotographerPassword": "sunflower",
+  "TimeZone": "Eastern Standard Time",
+  "Sponsor": "Example Sponsor",
+  "Installers": ["Example Study (v6.1.0) Part 1"],
+  "Users": [{ "Prefix": "Dr.", "First": "Jane", "Last": "Doe" }],
+  "Scripts": { "Reboot script": true, "BGInfo": true, "Windows Update script": false },
+  "ResolveMdm": true
+}
+```
+
+- `Site`: the site number, shown on the Setup page. The editor also uses it in the computer name.
+- `ComputerName`: study PCs are `<billing code>X<site number>-<laptop number>` (`-1`, or `-2` for a replacement). A hand-written name may use `{Serial}`, which becomes the service tag's letters and digits, shortened from the left to fit in 15 characters. A rename waiting for a restart counts as done; the Restart step after it is done once Windows runs under the new name.
+- `PhotographerPassword`: the `Site Photographer` password, in plain text. It is normalized as on the Computer page (letters only, lower case). Done when it matches the password the toolkit last set on this computer.
+- `TimeZone`: a Windows time zone Id (`Get-TimeZone -ListAvailable`). The Sync time step is listed with it and has no status.
+- `Sponsor`: a name from the sponsor list. LogMeIn is done when it is installed (for any sponsor).
+- `Installers`: installer folder names. One is done when Capture recorded that folder as its install source.
+- `Users`: site users; the username is made as on the Users page (`jdoe`). Done when the local account exists.
+- `Scripts`: `true` for On, `false` for Off (Not installed counts as Off).
+- `ResolveMdm`: enroll in Resolve MDM.
+
+`DeployToolkit-ProfileEditor.exe` (`Profile-Editor.ps1`) is the same editor on its own, for making profiles on any Windows computer without the toolkit or administrator rights. **New** and **Open...** start a new profile or load one, **Save...** keeps the window open, **Dark theme** switches it the same way as the toolkit's box (the choice is shared), and closing with unsaved changes asks first. `-ProfilePath` opens a file at start.
+
+Fields it can't use (unknown time zone or sponsor, an invalid name, unknown fields) are listed under the profile's name and in the log; the rest of the profile is still used.
+
+Steps are listed in Run All order: computer name, Site Photographer password, time zone, sync time, restart, LogMeIn, Capture installers, site users, scripts, Resolve MDM.
+
+**Run All** (after a confirmation) runs every step that isn't done, in the order listed, on one background task; **Run Step** runs the selected one. Each row shows RUNNING with a timer, then DONE or FAILED with the result, and every result is logged. The run stops at the first step that fails. Installs share the one-installer-at-a-time guard with the other pages. What each step does:
+
+- Time zone: `Set-TimeZone`. Sync time: starts Windows Time if needed and runs `w32tm /resync /force`.
+- Computer name: `Rename-Computer`; the Computer page and header show the pending name.
+- Restart: restarts the computer at once. In a Run All, the toolkit reopens on the Setup page after sign-in and runs the steps after Restart by itself. It doesn't carry on if Windows still isn't using the new name.
+- LogMeIn: downloads and installs it for the sponsor, as on Remote Access. Resolve MDM: installs `Provisioning.ppkg` and waits up to 3 minutes for enrollment.
+- Capture: finds the named installer folder (holding `setup.exe`) on a USB drive or next to the toolkit and runs it with `-SilentArgs`.
+- Site user: created as on the Users page, with the temporary password `Example1`.
+- Scripts: installs from the Scripts folder if needed, then turns the task on or off.
+
+When the run finishes it says how far it got. If a step needs a restart (a rename run on its own, or an installer exit code 1641 or 3010), it offers to restart and reopens the toolkit on the Setup page.
 
 ### Computer Tab
 
@@ -181,7 +231,7 @@ Workflow: `.github/workflows/secret-scan.yml`
 - Response code generator (replaces `ResponseCodeGenerator.exe`): type the 8-character request code into **Request code** and the **Response code** box fills in (this public copy uses a placeholder calculation). While the toolkit is open, it also answers Capture's requests on the `CapturePipe` named pipe and fills in the request code automatically; the label beside the boxes shows whether auto-fill is ready.
 - Installers that are already installed show in green (a legend under the list explains the colors). An installer is matched by its folder name against the folder each installed Capture was installed from (the `InstallSource` recorded in Programs and Features), so study builds of the same version are told apart. For an installed version with no recorded source, it falls back to matching the version: from the installer's folder name or path (for example `v3.6.0`), else from `setup.exe`'s product version, against `C:\Program Files (x86)\Example Imaging Inc\Capture v*`.
 - Asks first if a version of Capture is already installed.
-- Runs installer and reports result or reboot-required codes.
+- Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
 
 ### Users Tab
 
@@ -204,7 +254,9 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 
 ### Summary Tab
 
-- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is CHECK, unless every installed protocol uses SSO: then the row reads "N/A - SSO only" and is OK. Refreshes each time the tab is opened.
+- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is CHECK, unless every installed protocol uses SSO: then the row reads "N/A - SSO only" and is OK. Refreshes each time the tab is opened, at launch, and when you leave another page (at most every 10 seconds).
+- Double-clicking a check opens the page that fixes it (BitLocker, LogMeIn and Resolve MDM: Remote Access; Capture; Site users: Users); double-clicking a protocol opens the Cleanup Tool for Set Site IDs.
+- The same checks put a dot next to Remote Access, Capture, Users and Cleanup Tool in the sidebar, colored by the page's worst check (a protocol with no Site ID makes the Cleanup Tool amber).
 - Lists installed protocols with their version, SSO use, and the Site ID last logged by Capture (`C:\ProgramData\ExampleImaging\DiagLib`). A cleaned version shows "Not set" until its Site ID is set again.
 - **Save Report** (technician initials required) saves a JPG picture of the window plus a `.txt` with the same name, containing every check, the protocols, initials and comments, and a copy of the toolkit log (`.log`, see [Log File](#log-file)).
 - **Open Log Folder** opens the toolkit's log folder (see [Log File](#log-file)).
@@ -212,6 +264,10 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 ### Theme
 
 The **Dark theme** check box at the bottom of the sidebar switches the window between light and dark. The choice is saved to `C:\ProgramData\DeploymentToolkit\settings.json` and restored on the next launch. Message boxes and file dialogs keep the Windows look.
+
+### Pre-flight Check
+
+At launch, a background check looks for what a setup would be missing: a pending restart, an internet connection, at least 20 GB free on the system drive, the sponsor list, the Scripts folder and `Provisioning.ppkg`, and a USB drive (only when Capture isn't installed yet). The header shows the result as a badge left of the version: **PRE-FLIGHT OK** in green, or **N PRE-FLIGHT ISSUES** in amber with the list in its tooltip. Clicking the badge lists each issue (clicking one opens the page that fixes it) and offers **Check again**. The result is written to the log.
 
 ### Update Check
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Windows PowerShell 5.1 WinForms app (one window, sidebar of seven pages) that sets up PCs for clinical study sites. It runs as `Install-Toolkit.ps1` or as `build\DeployToolkit.exe`, which PS2EXE builds from the same sources. `README.md` documents every page's behavior in detail; `USER-GUIDE.md` is the end-user guide with screenshots in `images\`.
+A Windows PowerShell 5.1 WinForms app (one window, sidebar of eight pages) that sets up PCs for clinical study sites. It runs as `Install-Toolkit.ps1` or as `build\DeployToolkit.exe`, which PS2EXE builds from the same sources. `Profile-Editor.ps1` (`build\DeployToolkit-ProfileEditor.exe`) is the Setup page's profile editor on its own, loading only the files in `src\ProfileEditorLoadOrder.ps1`. `README.md` documents every page's behavior in detail; `USER-GUIDE.md` is the end-user guide with screenshots in `images\`.
 
 ## Commands
 
@@ -26,7 +26,7 @@ Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99 -Scope CurrentU
 Import-Module Pester -MaximumVersion 5.99; Invoke-Pester tests
 ```
 
-Real-window checks run on GitHub's `windows-latest`: `.github/workflows/screenshots.yml` runs on any push touching `Install-Toolkit.ps1`, `src/**`, `tests/**` or the skill, runs the smoke test and Pester, drives the window with `driver.ps1` + `steps-default.ps1`, and prints PNGs as base64 in the log. Fetch them with `.claude/skills/run-deployment-toolkit/fetch-screenshots.sh <run-id>` (artifact downloads are blocked by the cloud proxy).
+Real-window checks run on GitHub's `windows-latest`: `.github/workflows/screenshots.yml` runs on any push touching `Install-Toolkit.ps1`, `Profile-Editor.ps1`, `src/**`, `tests/**` or the skill, runs the smoke test and Pester, drives the window with `driver.ps1` + `steps-default.ps1`, and prints PNGs as base64 in the log. Fetch them with `.claude/skills/run-deployment-toolkit/fetch-screenshots.sh <run-id>` (artifact downloads are blocked by the cloud proxy).
 
 On Windows only:
 
@@ -45,11 +45,11 @@ powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -NoPrompt   # -
 ## Architecture
 
 - **Entry and loading.** `Install-Toolkit.ps1` handles params, exe-vs-script detection (`$isExe`, `$scriptDir`), self-elevation, then dot-sources every file listed in `src\LoadOrder.ps1` into one shared script scope and calls `$form.ShowDialog()`. All `src\` files share variables and functions; there are no modules.
-- **Build inlining.** `Build-Toolkit-Exe.ps1` replaces the block between `# __SOURCES_BEGIN__` and `# __SOURCES_END__` with the contents of each `LoadOrder.ps1` file, and replaces `$EmbeddedCsv = $null # __EMBEDDED_CSV__` with a sponsors.csv snapshot. Keep those marker lines intact, and keep `[void]$form.ShowDialog()` as the entry script's last statement block (`driver.ps1` cuts there).
-- **Load order matters.** `lib\` (no UI) loads first, then `ui\MainWindow.ps1` (form, `$tabs`, layout helpers), `ui\Progress.ps1`, `ui\Theme.ps1`, then `tabs\*.ps1`, and `ui\Shell.ps1` last. The order of `tabs\` entries is the sidebar order. A new file must be added to `LoadOrder.ps1` or it is missing from both the script and the exe.
+- **Build inlining.** `Build-Toolkit-Exe.ps1` replaces the block between `# __SOURCES_BEGIN__` and `# __SOURCES_END__` with the contents of each `LoadOrder.ps1` file, and replaces `$EmbeddedCsv = $null # __EMBEDDED_CSV__` with a sponsors.csv snapshot. `Profile-Editor.ps1` has the same markers and is built the same way. Keep those marker lines intact, and keep `[void]$form.ShowDialog()` as the entry script's last statement block (`driver.ps1` cuts there).
+- **Load order matters.** `lib\` (no UI) loads first, then `ui\MainWindow.ps1` (form, `$tabs`, layout helpers), `ui\Progress.ps1`, `ui\Theme.ps1`, `ui\ProfileEditor.ps1` (the Setup page's site profile form), then `tabs\*.ps1`, and `ui\Shell.ps1` last. The order of `tabs\` entries is the sidebar order. A new file must be added to `LoadOrder.ps1` or it is missing from both the script and the exe.
 - **Pages.** Each `tabs\X.ps1` calls `New-Page 'Name' <MDL2 glyph>`, builds its controls with the `MainWindow.ps1` helpers (`New-Section`, `New-Label`, `New-Button -Primary`, `New-TextBox`, `Set-EnterButton`) against `$script:PageSize`/`$script:PageWidth`, and wires handlers. Pages are still `TabPage`s in a `TabControl` whose strip `Shell.ps1` hides; the sidebar sets `$tabs.SelectedTab`, so tabs refresh in `SelectedIndexChanged` handlers.
 - **Theme.** Colors come only from `$script:Theme` (`ui\Theme.ps1`, Light/Dark palettes, saved to `ProgramData\DeploymentToolkit\settings.json`). Use `Set-StatusLabel $label $text 'Good'|'Warn'|'Bad'` for status text and `Set-Role` for other non-default colors; never hard-code `Color::Red` etc. Controls created after load need `Set-ControlTheme`.
-- **Long work.** Blocking calls use `Enter-Busy`/`Exit-Busy` and `Invoke-WithProgress` (`ui\Progress.ps1`). Work that must not freeze the window (Windows Update, the GitHub release check, the `CapturePipe` response-code server) runs in a `[PowerShell]::Create()` runspace that writes to a `[hashtable]::Synchronized` and is polled by a `System.Windows.Forms.Timer`.
+- **Long work.** Work that must not freeze the window (Windows Update, the release check, the pre-flight check, MDM enrollment, the Summary refresh, and the LogMeIn, Scripts and Capture installs) uses `Start-BackgroundTask` (`ui\Background.ps1`): its own runspace, a synchronized `-State`, and `-OnTick`/`-OnDone` on the UI thread. Mark installs with `-Installer -Name` and call `Test-InstallerFree` first (Windows runs one installer at a time). The `CapturePipe` response-code server has its own runspace and timer. The USB scan, cleanup and Set Site IDs still block with `Enter-Busy`/`Exit-Busy` and `Invoke-WithProgress` (`ui\Progress.ps1`).
 - **Logging.** `Write-Log` (`lib\Log.ps1`) appends to `C:\ProgramData\DeploymentToolkit\Logs\DeployToolkit.log` and never throws. `Show-Message` logs and shows a message box. Pass passwords via `-Secret` so they are written as `****`.
 - **Versioning.** Without `-Version`, the build uses `git describe` on the newest `v*` tag (`v2.2.1` + 5 commits -> `2.2.1.5`, shown as `v2.2.1+5`); untagged is `0.0.0.0`, shown as `dev`. CI checks out with `fetch-depth: 0` for this.
 - **CI.** `build.yml` builds an unsigned `DeployToolkit.exe` with no sponsor list on every push.

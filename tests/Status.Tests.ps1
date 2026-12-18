@@ -48,3 +48,20 @@ Describe 'Get-SiteUsersState' {
         Get-SiteUsersState 0 $null | Should -BeExactly 'Warn'
     }
 }
+
+Describe 'Get-PageStates' {
+    It 'keeps the worst state per page and skips checks with no page' {
+        $s = Get-PageStates @{ BitLocker = 'Good'; LogMeIn = 'Bad'; 'Resolve MDM' = 'Warn'; 'Wi-Fi' = 'Warn'; 'Site users' = 'Good' } @()
+        $s['Remote Access'] | Should -BeExactly 'Bad'
+        $s['Users'] | Should -BeExactly 'Good'
+        $s.Count | Should -Be 2
+    }
+
+    It 'warns on the Cleanup Tool when a protocol has no Site ID' {
+        $set = [pscustomobject]@{ SiteID = '1001' }
+        $unset = [pscustomobject]@{ SiteID = '' }
+        (Get-PageStates @{} @($set))['Cleanup Tool'] | Should -BeExactly 'Good'
+        (Get-PageStates @{} @($set, $unset))['Cleanup Tool'] | Should -BeExactly 'Warn'
+        (Get-PageStates @{} $null).Count | Should -Be 0
+    }
+}

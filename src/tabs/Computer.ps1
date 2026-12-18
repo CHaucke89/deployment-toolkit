@@ -3,15 +3,18 @@
 $tabComputer = New-Page 'Computer' 0xE977
 
 # Restarts the computer; the toolkit opens again on the current page at the next sign-in (lib\Reopen.ps1).
-function Restart-AndReopen {
-    try { Register-ReopenTask $tabs.SelectedTab.Text }
+# Returns $false when Windows refused to restart.
+function Restart-AndReopen([string]$Page = $tabs.SelectedTab.Text) {
+    try { Register-ReopenTask $Page }
     catch { Write-Log "Could not register the '$script:ReopenTask' task: $($_.Exception.Message)" 'WARN' }
     Write-Log 'Restarting the computer'
     try { Restart-Computer -Force -ErrorAction Stop }
     catch {
         Remove-ReopenTask
         Show-Message "Could not restart the computer:`n$($_.Exception.Message)" 'Error'
+        return $false
     }
+    return $true
 }
 
 # --- Computer name ---
@@ -36,6 +39,14 @@ $nameBox.Add_TextChanged({
     $btnName.Enabled = ($nameBox.Text.Trim().Length -gt 0 -and $nameBox.Text.Trim() -ne $env:COMPUTERNAME)
 })
 
+# Shows a rename that is waiting for a restart, here and in the header.
+function Show-PendingRename([string]$NewName) {
+    $nameCurrent.Text = "$env:COMPUTERNAME -> $NewName"
+    $nameRestart.Left = $nameCurrent.Left + $nameCurrent.PreferredWidth + 8
+    $nameRestart.Visible = $true
+    $hdrComputer.Text = $nameCurrent.Text
+}
+
 $btnName.Add_Click({
     $newName = $nameBox.Text.Trim()
     if (-not (Test-ComputerName $newName)) {
@@ -51,15 +62,12 @@ $btnName.Add_Click({
         return
     }
 
-    $nameCurrent.Text = "$env:COMPUTERNAME -> $newName"
-    $nameRestart.Left = $nameCurrent.Left + $nameCurrent.PreferredWidth + 8
-    $nameRestart.Visible = $true
-    $hdrComputer.Text = $nameCurrent.Text
+    Show-PendingRename $newName
     $nameBox.Clear()
     $restart = [System.Windows.Forms.MessageBox]::Show($form,
         "Computer renamed to '$newName'.`nRestart now to finish?",
         $appTitle, 'YesNo', 'Question')
-    if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { Restart-AndReopen }
+    if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { [void](Restart-AndReopen) }
 })
 
 # --- Site Photographer password ---
@@ -94,11 +102,8 @@ $btnPhoto.Add_Click({
         return
     }
     try {
-        $secure = ConvertTo-SecureString $pass -AsPlainText -Force
-        Set-LocalUser -Name 'Site Photographer' -Password $secure -PasswordNeverExpires $true `
-            -UserMayChangePassword $false -ErrorAction Stop
-        try { Save-PhotographerPassword $pass }
-        catch { Write-Log "Could not save the Site Photographer password: $($_.Exception.Message)" 'WARN' }
+        $saveError = Set-PhotographerPassword $pass
+        if ($saveError) { Write-Log "Could not save the Site Photographer password: $saveError" 'WARN' }
         Update-PhotoLabel
         Show-Message "Site Photographer password updated to '$pass'." 'Information' $pass
     } catch {
@@ -275,7 +280,7 @@ $updateDone = {
         if ($shared.RebootRequired) {
             $restart = [System.Windows.Forms.MessageBox]::Show($form,
                 "Updates installed. Restart now to finish?", $appTitle, 'YesNo', 'Question')
-            if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { Restart-AndReopen }
+            if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { [void](Restart-AndReopen) }
         }
         return
     }

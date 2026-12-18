@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Packages Install-Toolkit.ps1 plus the src\ files (inlined) into a single DeployToolkit.exe using PS2EXE (run on Windows).
+    Packages Install-Toolkit.ps1 plus the src\ files (inlined) into a single DeployToolkit.exe using PS2EXE (run on Windows),
+    and Profile-Editor.ps1 the same way into DeployToolkit-ProfileEditor.exe (the standalone site profile editor).
     Run from the folder containing Install-Toolkit.ps1 and src\. Asks for sponsors.csv to embed as a fallback.
     If blocked by execution policy: powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1
 
@@ -22,9 +23,6 @@ param(
     [switch]$NoPrompt
 )
 $ErrorActionPreference = 'Stop'
-$src = Join-Path $PSScriptRoot 'Install-Toolkit.ps1'
-$tmp = Join-Path $PSScriptRoot 'Install-Toolkit.build.ps1'
-$out = Join-Path $PSScriptRoot 'build\DeployToolkit.exe'
 $icon = Join-Path $PSScriptRoot 'assets\toolkit.ico'
 
 # Newest v* tag reachable from HEAD, with the commits since it as the revision: v2.2.1-5-gabc1234 -> 2.2.1.5.
@@ -104,35 +102,42 @@ if (-not (Get-Module -ListAvailable -Name ps2exe)) {
 }
 Import-Module ps2exe
 
-# Inline the src\ files (in LoadOrder.ps1 order) in place of the dot-source block, so the exe is self-contained.
-$srcDir = Join-Path $PSScriptRoot 'src'
-$parts  = foreach ($rel in (& (Join-Path $srcDir 'LoadOrder.ps1'))) {
-    "# ---- src\$rel ----`r`n" + (Get-Content -LiteralPath (Join-Path $srcDir $rel) -Raw)
-}
-$inlined = $parts -join "`r`n"
+$csvText = if ($csv) { (Get-Content -LiteralPath $csv -Raw).TrimEnd() } else { $null }
+if ($csv) { Write-Host "Embedding sponsor list: $csv" }
+else { Write-Warning 'No sponsors.csv selected; building without an embedded sponsor list.' }
 
-# Embed a snapshot of the CSV as a fallback (an external CSV beside the exe still takes priority).
-$content = Get-Content -LiteralPath $src -Raw
-$begin = $content.IndexOf('# __SOURCES_BEGIN__')
-$endMarker = '# __SOURCES_END__'
-$end = $content.IndexOf($endMarker)
-if ($begin -lt 0 -or $end -lt $begin) { throw 'Source markers not found in Install-Toolkit.ps1.' }
-$content = $content.Substring(0, $begin) + $inlined + $content.Substring($end + $endMarker.Length)
-if ($csv) {
-    $csvText = (Get-Content -LiteralPath $csv -Raw).TrimEnd()
-    $embed   = "`$EmbeddedCsv = @'`r`n$csvText`r`n'@"
-    $content = $content.Replace('$EmbeddedCsv = $null # __EMBEDDED_CSV__', $embed)
-    Write-Host "Embedding sponsor list: $csv"
-} else {
-    Write-Warning 'No sponsors.csv selected; building without an embedded sponsor list.'
-}
-Set-Content -LiteralPath $tmp -Value $content -Encoding UTF8
+# Inlines the src\ files listed by $LoadOrder in place of $Entry's dot-source block, so the exe is self-contained,
+# and embeds a snapshot of the CSV as a fallback (an external CSV beside the exe still takes priority).
+function Build-Exe([string]$Entry, [string]$LoadOrder, [string]$OutName, [string]$Title, [switch]$Admin) {
+    $src = Join-Path $PSScriptRoot $Entry
+    $tmp = Join-Path $PSScriptRoot ($Entry -replace '\.ps1$', '.build.ps1')
+    $out = Join-Path $PSScriptRoot "build\$OutName"
+    $srcDir = Join-Path $PSScriptRoot 'src'
+    $parts  = foreach ($rel in (& (Join-Path $srcDir $LoadOrder))) {
+        "# ---- src\$rel ----`r`n" + (Get-Content -LiteralPath (Join-Path $srcDir $rel) -Raw)
+    }
+    $inlined = $parts -join "`r`n"
 
-try {
-    Invoke-ps2exe -inputFile $tmp -outputFile $out `
-        -noConsole -requireAdmin -STA -iconFile $icon `
-        -title 'Deployment Toolkit' -product 'Deployment Toolkit' -version $exeVersion
-} finally {
-    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    $content = Get-Content -LiteralPath $src -Raw
+    $begin = $content.IndexOf('# __SOURCES_BEGIN__')
+    $endMarker = '# __SOURCES_END__'
+    $end = $content.IndexOf($endMarker)
+    if ($begin -lt 0 -or $end -lt $begin) { throw "Source markers not found in $Entry." }
+    $content = $content.Substring(0, $begin) + $inlined + $content.Substring($end + $endMarker.Length)
+    if ($csvText) {
+        $content = $content.Replace('$EmbeddedCsv = $null # __EMBEDDED_CSV__', "`$EmbeddedCsv = @'`r`n$csvText`r`n'@")
+    }
+    Set-Content -LiteralPath $tmp -Value $content -Encoding UTF8
+
+    try {
+        Invoke-ps2exe -inputFile $tmp -outputFile $out `
+            -noConsole -requireAdmin:$Admin -STA -iconFile $icon `
+            -title $Title -product 'Deployment Toolkit' -version $exeVersion
+    } finally {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "Built: $out (version $exeVersion)"
 }
-Write-Host "Built: $out (version $exeVersion)"
+
+Build-Exe 'Install-Toolkit.ps1' 'LoadOrder.ps1' 'DeployToolkit.exe' 'Deployment Toolkit' -Admin
+Build-Exe 'Profile-Editor.ps1' 'ProfileEditorLoadOrder.ps1' 'DeployToolkit-ProfileEditor.exe' 'Site Profile Editor'

@@ -98,7 +98,7 @@ function Invoke-UsbScan {
     $roots = Get-UsbDriveRoots
     if ($roots.Count -eq 0) {
         Exit-Busy
-        $usbInfo.Text = 'No USB drive detected. Insert one and click Scan USB, or click Browse...'
+        Set-StatusLabel $usbInfo 'No USB drive detected. Insert one and click Scan USB, or click Browse...' ''
         return
     }
 
@@ -126,12 +126,12 @@ function Invoke-UsbScan {
     $cancelled = $script:cancelRequested
     Exit-Busy
 
-    if ($cancelled) { $usbInfo.Text = 'Scan cancelled.'; return }
-    if ($found.Count -eq 0) { $usbInfo.Text = 'No installer found on the USB drive. Click Browse... to pick one.'; return }
+    if ($cancelled) { Set-StatusLabel $usbInfo 'Scan cancelled.' ''; return }
+    if ($found.Count -eq 0) { Set-StatusLabel $usbInfo 'No installer found on the USB drive. Click Browse... to pick one.' ''; return }
 
     foreach ($f in ($found | Sort-Object)) { [void](Add-InstallerItem $f) }
     Update-InstalledMarks
-    $usbInfo.Text = 'Found installer(s) in {0} folder(s). Select one:' -f $found.Count
+    Set-StatusLabel $usbInfo ('Found installer(s) in {0} folder(s). Select one:' -f $found.Count) ''
 }
 
 # Adds an installer folder (one containing setup.exe) to the list unless it is already there; returns its item.
@@ -158,13 +158,29 @@ $btnBrowse.Add_Click({
     $item = Add-InstallerItem (Split-Path -Parent $dlg.FileName)
     Update-InstalledMarks
     $list.SelectedItem = $item
-    $usbInfo.Text = 'Added {0}. Click Install Selected to install it.' -f $item.Folder
+    Set-StatusLabel $usbInfo ('Added {0}. Click Install Selected to install it.' -f $item.Folder) ''
 })
 
+# While an install runs, scanning or browsing would replace the list under it, so those buttons wait too.
+$script:captureBusy = $false
+function Set-CaptureBusy([bool]$Busy) {
+    $script:captureBusy = $Busy
+    $btnScan.Enabled = -not $Busy
+    $btnBrowse.Enabled = -not $Busy
+    $btnUsb.Enabled = (-not $Busy) -and ($null -ne $list.SelectedItem)
+}
+
+# Cleanup and Set Site IDs open and change Capture's files, so they wait for an install to finish.
+function Test-CaptureInstallIdle {
+    if (-not $script:captureBusy) { return $true }
+    Show-Message 'Wait for the Capture install to finish first.' 'Warning'
+    return $false
+}
+
 $btnScan.Add_Click({ Invoke-UsbScan })
-$list.Add_SelectedIndexChanged({ $btnUsb.Enabled = ($null -ne $list.SelectedItem) })
+$list.Add_SelectedIndexChanged({ $btnUsb.Enabled = (-not $script:captureBusy) -and ($null -ne $list.SelectedItem) })
 $tabs.Add_SelectedIndexChanged({
-    if ($tabs.SelectedTab -eq $tabUsb -and -not $script:usbScanned) { Invoke-UsbScan }
+    if ($tabs.SelectedTab -eq $tabUsb -and -not $script:usbScanned -and -not $script:captureBusy) { Invoke-UsbScan }
 })
 
 $btnUsb.Add_Click({
@@ -186,22 +202,44 @@ $btnUsb.Add_Click({
     }
     if (-not (Test-InstallerFree)) { return }
 
-    Enter-Busy "Starting installer...`n$($choice.Folder)"
-    try {
-        $label = "Installing from '{0}' silently, please wait." -f (Split-Path -Leaf $choice.Folder)
-        # Normal window style: if an installer ignores the switches and shows UI, the user can see it.
-        $code = Invoke-WithProgress $setup $SilentArgs $choice.Folder 'Normal' $label
-        Exit-Busy
+    Set-CaptureBusy $true
+    Write-Log "Running: $setup $SilentArgs"
+    # Normal window style: if an installer ignores the switches and shows UI, the user can see it.
+    [void](Start-BackgroundTask -Name 'Capture install' -Installer -Functions 'Invoke-Program' `
+        -ArgumentList $setup, $SilentArgs, $choice.Folder -State @{ Folder = $choice.Folder } -Work {
+        param($State, $Setup, $Arguments, $Folder)
+        $State.Code = Invoke-Program $Setup $Arguments $Folder 'Normal'
+    } -OnTick {
+        param($Task)
+        Set-StatusLabel $usbInfo ("Installing '{0}' silently... {1:mm\:ss}" -f (Split-Path -Leaf $Task.State.Folder), $Task.Watch.Elapsed) ''
+    } -OnDone {
+        param($Task)
+        $folder = $Task.State.Folder
+        $name = Split-Path -Leaf $folder
+        Set-CaptureBusy $false
         Update-InstalledMarks
-        switch ($code) {
-            0       { Show-Message "Installation completed successfully." 'Information' }
-            { $_ -in 1641, 3010 } { Show-Message "Installation completed. A reboot is required to finish." 'Information' }
-            default { Show-Message "The installer exited with code $code.`nIf nothing was installed, run setup.exe from $($choice.Folder) manually." 'Warning' }
+        if ($Task.Error) {
+            Set-StatusLabel $usbInfo "Could not run the installer for '$name'." 'Bad'
+            Show-Message "Could not run the installer:`n$($Task.Error)" 'Error'
+            return
         }
-    } catch {
-        Exit-Busy
-        Show-Message "Could not run the installer:`n$($_.Exception.Message)" 'Error'
-    }
+        $code = $Task.State.Code
+        Write-Log ('Finished: Capture install from {0} (exit code {1}, {2:mm\:ss})' -f $folder, $code, $Task.Watch.Elapsed)
+        switch ($code) {
+            0 {
+                Set-StatusLabel $usbInfo "Installed '$name'." 'Good'
+                Show-Message "Installation completed successfully." 'Information'
+            }
+            { $_ -in 1641, 3010 } {
+                Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish." 'Warn'
+                Show-Message "Installation completed. A reboot is required to finish." 'Information'
+            }
+            default {
+                Set-StatusLabel $usbInfo "The installer for '$name' exited with code $code." 'Bad'
+                Show-Message "The installer exited with code $code.`nIf nothing was installed, run setup.exe from $folder manually." 'Warning'
+            }
+        }
+    })
 })
 
 # Placeholder: the real calculation is left out of the public copy. Returns the request code reversed.

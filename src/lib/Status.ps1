@@ -121,3 +121,30 @@ function Set-HelperTaskEnabled([string]$Task, [bool]$Enabled) {
     if ($Enabled) { $t | Enable-ScheduledTask -ErrorAction Stop | Out-Null }
     else          { $t | Disable-ScheduledTask -ErrorAction Stop | Out-Null }
 }
+
+# Page that fixes each Summary check, for the sidebar dots and double-clicking a Summary row.
+$script:CheckPages = @{
+    'BitLocker'        = 'Remote Access'
+    'LogMeIn'          = 'Remote Access'
+    'Resolve MDM'      = 'Remote Access'
+    'Capture' = 'Capture'
+    'Site users'       = 'Users'
+}
+$script:SiteIdPage = 'Cleanup Tool'
+
+# Worst state per page ('Bad' over 'Warn' over 'Good') from the Summary's check states; a protocol without
+# a Site ID makes its page 'Warn'. Pages with no checks are left out.
+function Get-PageStates([hashtable]$CheckStates, [object[]]$Protocols) {
+    $rank = @{ Good = 1; Warn = 2; Bad = 3 }
+    $pages = @{}
+    $add = {
+        param($Page, $State)
+        if (-not $Page -or -not $rank.ContainsKey([string]$State)) { return }
+        if (-not $pages.ContainsKey($Page) -or $rank[$State] -gt $rank[$pages[$Page]]) { $pages[$Page] = $State }
+    }
+    foreach ($k in $CheckStates.Keys) { & $add $script:CheckPages[$k] $CheckStates[$k] }
+    foreach ($p in @($Protocols | Where-Object { $_ })) {
+        & $add $script:SiteIdPage $(if ($p.SiteID) { 'Good' } else { 'Warn' })
+    }
+    return $pages
+}

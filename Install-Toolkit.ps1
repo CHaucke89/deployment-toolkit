@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Deploy Toolkit: one window with seven pages, picked from the sidebar.
+    Deploy Toolkit: one window with eight pages, picked from the sidebar.
+      0) Setup            - reads site-profile.json and shows which of its steps this computer still needs.
       1) Computer         - renames the machine, sets the 'Site Photographer' password, sets the time zone, syncs the clock, checks for and installs Windows updates.
       2) Remote Access    - installs LogMeIn for a sponsor from the CSV, enrolls in Resolve MDM, shows BitLocker status.
       3) Capture - finds setup.exe on connected USB drive(s) or via Browse...; installs the chosen one silently.

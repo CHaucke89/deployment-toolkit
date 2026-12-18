@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - Install-Toolkit.ps1
+      - Profile-Editor.ps1
       - src/**
       - tests/**
       - .claude/skills/run-deployment-toolkit/**

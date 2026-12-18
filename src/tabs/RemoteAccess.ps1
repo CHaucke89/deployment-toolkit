@@ -100,7 +100,6 @@ $btnMdm = New-Button $grpMdm 'Enroll' 486 27 -Primary
 
 # Enrollment runs in the background; afterwards Windows takes a minute or two to register the device, so the
 # status is polled until it shows Enrolled (or $MdmWaitMinutes pass).
-$script:MdmWaitMinutes = 3
 $script:mdmBusy = $false
 
 $btnMdm.Add_Click({

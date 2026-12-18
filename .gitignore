@@ -6,3 +6,5 @@ Install-Toolkit.driver.ps1
 build/
 screenshots/
 sponsors.csv
+update_sponsors.ps1
+*.build.ps1

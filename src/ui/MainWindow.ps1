@@ -108,6 +108,19 @@ function New-Section($Page, [string]$Text, [int]$Y, [int]$Height, [int]$X = 20, 
     return $p
 }
 
+# Details list under a section heading; $Columns holds (name, width) pairs.
+function New-ListView($Parent, [int]$Height, [object[]]$Columns) {
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.View          = 'Details'
+    $lv.FullRowSelect = $true
+    $lv.HeaderStyle   = 'Nonclickable'
+    $lv.Location      = New-Object System.Drawing.Point(0, 26)
+    $lv.Size          = New-Object System.Drawing.Size($script:PageWidth, $Height)
+    foreach ($c in $Columns) { [void]$lv.Columns.Add($c[0], $c[1]) }
+    $Parent.Controls.Add($lv)
+    return $lv
+}
+
 # Pressing Enter in a text box clicks its action button (if enabled), without the error beep.
 function Set-EnterButton($TextBox, $Button) {
     $TextBox.Tag = $Button

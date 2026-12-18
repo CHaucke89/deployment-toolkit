@@ -65,6 +65,10 @@ Invoke-Expression $fn.Extent.Text
 $cases = [ordered]@{ '00000001' = '10000000'; 'abcdef12' = '21FEDCBA'; '1234567' = '--------'; 'ZZZZZZZZ' = '--------' }
 foreach ($k in $cases.Keys) { $got = Get-ResponseCode $k; Check "Get-ResponseCode '$k' -> $($cases[$k])" ($got -eq $cases[$k]) "got $got" }
 
+$appFunctions = @(Get-ChildItem $src -Recurse -Filter *.ps1 | ForEach-Object {
+    [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null).FindAll(
+        { param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name })
+
 # 5. The build's inlining step (Build-Toolkit-Exe.ps1 without PS2EXE): markers found, result parses.
 $entry = Get-Content -LiteralPath (Join-Path $root 'Install-Toolkit.ps1') -Raw
 $b = $entry.IndexOf('# __SOURCES_BEGIN__'); $e = $entry.IndexOf('# __SOURCES_END__')
@@ -74,6 +78,24 @@ $inlined = ($order | ForEach-Object { Get-Content -LiteralPath (Join-Path $src (
 $single = $entry.Substring(0, $b) + $inlined + $entry.Substring($e + '# __SOURCES_END__'.Length)
 $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($single, [ref]$null, [ref]$errs)
 Check 'inlined single-file script parses' ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+
+# Same for the standalone profile editor (Profile-Editor.ps1 + ProfileEditorLoadOrder.ps1).
+$edOrder = @(& (Join-Path $src 'ProfileEditorLoadOrder.ps1'))
+foreach ($rel in $edOrder) { Check "editor load order: $rel is in LoadOrder" ($order -contains $rel) }
+$edEntry = Get-Content -LiteralPath (Join-Path $root 'Profile-Editor.ps1') -Raw
+$b = $edEntry.IndexOf('# __SOURCES_BEGIN__'); $e = $edEntry.IndexOf('# __SOURCES_END__')
+Check 'editor build markers present' ($b -ge 0 -and $e -gt $b -and $edEntry.Contains('$EmbeddedCsv = $null # __EMBEDDED_CSV__'))
+$edInlined = ($edOrder | ForEach-Object { Get-Content -LiteralPath (Join-Path $src ($_ -replace '\\', '/')) -Raw }) -join "`r`n"
+$edSingle = $edEntry.Substring(0, $b) + $edInlined + $edEntry.Substring($e + '# __SOURCES_END__'.Length)
+$errs = $null; $edAst = [System.Management.Automation.Language.Parser]::ParseInput($edSingle, [ref]$null, [ref]$errs)
+Check 'inlined profile editor parses' ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+# Every toolkit function the editor's own code calls is in its files, so it doesn't lean on a toolkit page.
+$edDefined = @($edAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name)
+$edOwn = foreach ($f in 'Profile-Editor.ps1', 'src/ui/ProfileEditor.ps1') { [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $f), [ref]$null, [ref]$null) }
+$edCalls = @($edOwn | ForEach-Object { $_.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) } |
+    ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '^[A-Z][a-z]+-[A-Z]' } | Sort-Object -Unique)
+$missing = @($edCalls | Where-Object { $edDefined -notcontains $_ -and $appFunctions -contains $_ })
+Check 'profile editor defines every toolkit function it calls' ($missing.Count -eq 0) ($missing -join ', ')
 
 # 6. Every variable the app reads is assigned somewhere, so a misspelled control name fails here instead of being $null at runtime.
 # Scope is ignored (all src files share one script scope), so this catches typos, not use-before-assign.
