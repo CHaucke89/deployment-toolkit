@@ -40,3 +40,10 @@ Describe 'ConvertTo-SiteUsername' {
         ConvertTo-SiteUsername $First $Last | Should -BeExactly ''
     }
 }
+
+Describe 'Join-FullName' {
+    It 'joins the parts that are set' {
+        Join-FullName 'Dr.' 'Jane' 'Doe' | Should -BeExactly 'Dr. Jane Doe'
+        Join-FullName '' 'Jane' 'Doe' | Should -BeExactly 'Jane Doe'
+    }
+}

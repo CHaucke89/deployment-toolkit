@@ -178,6 +178,13 @@ Describe 'Get-SiteProfileFields and ConvertTo-SiteProfileJson' {
         Get-SiteProfileFields '[1]' | Should -BeNullOrEmpty
         Get-SiteProfileFields '{bad' | Should -BeNullOrEmpty
     }
+
+    It 'reads a file, and is $null for one that is missing' {
+        $file = Join-Path $TestDrive 'site-profile.json'
+        Set-Content -LiteralPath $file -Value '{"Site":"045"}'
+        (Read-SiteProfileFields $file).Site | Should -BeExactly '045'
+        Read-SiteProfileFields (Join-Path $TestDrive 'none.json') | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Get-InstallerFolderNames' {

@@ -64,15 +64,11 @@ $summaryWork = {
 }
 
 function Add-StatusRow([string]$Check, [string]$Result, [string]$State) {
-    $item = New-Object System.Windows.Forms.ListViewItem($Check)
-    [void]$item.SubItems.Add($Result)
-    [void]$item.SubItems.Add([string]$script:BadgeText[$State])
-    $item.Tag = $State
-    [void]$statusView.Items.Add($item)
+    Add-ListRow $statusView @($Check, $Result, [string]$script:BadgeText[$State]) $State
 }
 
 function Update-Summary {
-    if ($script:summaryTask -and -not $script:summaryTask.Done) { return }
+    if (Test-TaskRunning $script:summaryTask) { return }
     $btnSummaryRefresh.Enabled = $false
     $btnReport.Enabled = $false
     $statusView.Items.Clear()
@@ -80,7 +76,7 @@ function Update-Summary {
     Add-StatusRow 'Checking...' 'Checking this computer...' ''
     $script:summaryTask = Start-BackgroundTask -Work $summaryWork `
         -Functions 'Get-MachineInfo', 'Get-CaptureInstalls', 'Get-SiteUsers', 'Get-WifiStatus', 'Get-BitLockerSummary',
-            'Test-LogMeInInstalled', 'Test-ResolveMdmEnrolled', 'Get-CaptureProtocols', 'Get-CaptureVersions', 'Get-SiteIdFromLogs', 'Test-SsoOnly' `
+            'Test-LogMeInInstalled', 'Get-UninstallEntries', 'Test-ResolveMdmEnrolled', 'Get-CaptureProtocols', 'Get-CaptureVersions', 'Get-SiteIdFromLogs', 'Test-SsoOnly' `
         -Variables 'CaptureProgramRoot', 'CaptureDataRoot', 'SiteUserGroup' `
         -OnTick {
             param($Task)
@@ -109,17 +105,12 @@ function Update-Summary {
             foreach ($k in $rows.Keys) { Add-StatusRow $k ([string]$rows[$k]) ([string]$states[$k]) }
 
             foreach ($p in $Task.State.Protocols) {
-                $item = New-Object System.Windows.Forms.ListViewItem($p.Protocol)
-                [void]$item.SubItems.Add($p.Version)
-                [void]$item.SubItems.Add($(if ($p.SiteID) { $p.SiteID } else { 'Not set' }))
-                [void]$item.SubItems.Add($(if ($p.SSO) { 'Yes' } else { 'No' }))
-                [void]$protocolView.Items.Add($item)
+                Add-ListRow $protocolView @($p.Protocol, $p.Version, $(if ($p.SiteID) { $p.SiteID } else { 'Not set' }), $(if ($p.SSO) { 'Yes' } else { 'No' }))
             }
             Set-PageStates (Get-PageStates $states $Task.State.Protocols)
         }
 }
 
-# Text version of everything on this tab.
 function Get-SummaryText {
     $lines = @("QC report - $env:COMPUTERNAME", '')
     foreach ($item in $statusView.Items) { $lines += '{0}: {1}' -f $item.Text, $item.SubItems[1].Text }
@@ -133,6 +124,7 @@ function Get-SummaryText {
 }
 
 $btnSummaryRefresh.Add_Click({ Update-Summary })
+
 # Opens the toolkit's log folder (DeployToolkit.log, plus DeployToolkit.1.log once the log has rolled over) in Explorer.
 $btnLogFolder.Add_Click({
     try {
@@ -142,16 +134,13 @@ $btnLogFolder.Add_Click({
         Show-Message "Could not open the log folder:`n$script:LogDir`n$($_.Exception.Message)" 'Error'
     }
 })
+
 # Opens the page that fixes a check (Status.ps1's CheckPages); a protocol row opens the Cleanup Tool for its Site ID.
-function Open-CheckPage([string]$Name) {
-    $page = $tabs.TabPages | Where-Object { $_.Text -eq $Name } | Select-Object -First 1
-    if ($page) { $tabs.SelectedTab = $page }
-}
 $statusView.Add_DoubleClick({
     $item = $statusView.SelectedItems | Select-Object -First 1
-    if ($item -and $script:CheckPages[$item.Text]) { Open-CheckPage $script:CheckPages[$item.Text] }
+    if ($item -and $script:CheckPages[$item.Text]) { [void](Select-Page $script:CheckPages[$item.Text]) }
 })
-$protocolView.Add_DoubleClick({ Open-CheckPage $script:SiteIdPage })
+$protocolView.Add_DoubleClick({ [void](Select-Page $script:SiteIdPage) })
 
 # The Summary checks again each time it opens. The sidebar dots come from the same check, so it also runs at
 # launch and, at most every 10 seconds, when leaving another page, to catch what was just fixed there.

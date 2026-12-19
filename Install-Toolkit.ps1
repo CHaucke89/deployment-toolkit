@@ -37,7 +37,7 @@ Add-Type -AssemblyName System.Drawing
 
 $appTitle = 'Deployment Toolkit'
 
-# --- Exe vs .ps1 detection (PS2EXE leaves $PSScriptRoot/$PSCommandPath empty) ---
+# PS2EXE leaves $PSScriptRoot/$PSCommandPath empty.
 $procPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
 $isExe    = (Split-Path -Leaf $procPath) -notmatch '^(powershell|powershell_ise|pwsh)\.exe$'
 if ($isExe) {
@@ -52,7 +52,7 @@ if (-not $CsvPath) { $CsvPath = Join-Path $scriptDir 'sponsors.csv' }
 # Build-Toolkit-Exe.ps1 replaces the next line with a snapshot of the CSV (fallback copy).
 $EmbeddedCsv = $null # __EMBEDDED_CSV__
 
-# --- Self-elevate when run as a .ps1 (the exe uses a UAC manifest instead) ---
+# Self-elevate when run as a .ps1 (the exe uses a UAC manifest instead).
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
            ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and -not $isExe) {
@@ -72,10 +72,8 @@ if (-not $isAdmin -and -not $isExe) {
     exit
 }
 
-# =====================================================================
-#  Load modules (src\LoadOrder.ps1 lists them). Build-Toolkit-Exe.ps1 replaces everything
-#  between the markers with the inlined file contents, so the exe needs no src\ folder.
-# =====================================================================
+# Load the src\LoadOrder.ps1 files. Build-Toolkit-Exe.ps1 replaces everything between the markers with the
+# inlined file contents, so the exe needs no src\ folder.
 # __SOURCES_BEGIN__
 $srcDir = Join-Path $scriptDir 'src'
 foreach ($rel in (& (Join-Path $srcDir 'LoadOrder.ps1'))) { . (Join-Path $srcDir $rel) }

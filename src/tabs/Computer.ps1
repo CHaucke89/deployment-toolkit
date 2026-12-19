@@ -17,7 +17,6 @@ function Restart-AndReopen([string]$Page = $tabs.SelectedTab.Text) {
     return $true
 }
 
-# --- Computer name ---
 $grpName = New-Section $tabComputer 'Computer name' 14 98
 
 [void](New-Label $grpName 'Current' 0 27 'Dim')
@@ -64,13 +63,9 @@ $btnName.Add_Click({
 
     Show-PendingRename $newName
     $nameBox.Clear()
-    $restart = [System.Windows.Forms.MessageBox]::Show($form,
-        "Computer renamed to '$newName'.`nRestart now to finish?",
-        $appTitle, 'YesNo', 'Question')
-    if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { [void](Restart-AndReopen) }
+    if (Confirm-Message "Computer renamed to '$newName'.`nRestart now to finish?") { [void](Restart-AndReopen) }
 })
 
-# --- Site Photographer password ---
 $grpPhoto = New-Section $tabComputer 'Site Photographer password' 124 98
 
 function Update-PhotoLabel {
@@ -111,17 +106,12 @@ $btnPhoto.Add_Click({
     }
 })
 
-# --- Date, time and time zone ---
 $grpTime = New-Section $tabComputer 'Date, time and time zone' 234 78
 
 [void](New-Label $grpTime 'Time zone' 0 29 'Dim')
-$tzCombo = New-Object System.Windows.Forms.ComboBox
-$tzCombo.DropDownStyle = 'DropDownList'
+$tzCombo = New-ComboBox $grpTime 110 26 366
 $tzCombo.DisplayMember = 'DisplayName'
-$tzCombo.Location      = New-Object System.Drawing.Point(110, 26)
-$tzCombo.Size          = New-Object System.Drawing.Size(366, 24)
-foreach ($tz in @(Get-TimeZone -ListAvailable)) { [void]$tzCombo.Items.Add($tz) }
-$grpTime.Controls.Add($tzCombo)
+foreach ($tz in $script:TimeZones) { [void]$tzCombo.Items.Add($tz) }
 
 $btnSyncTime = New-Button $grpTime 'Sync Time' 486 24
 
@@ -143,7 +133,6 @@ function Update-TimeInfo {
 }
 Update-TimeInfo
 
-# Picking a time zone sets it right away.
 $tzCombo.Add_SelectedIndexChanged({
     if ($script:tzLoading -or $null -eq $tzCombo.SelectedItem) { return }
     try {
@@ -155,16 +144,12 @@ $tzCombo.Add_SelectedIndexChanged({
     Update-TimeInfo
 })
 
-# Syncs the clock with the Windows time server (starts the Windows Time service if needed).
 $btnSyncTime.Add_Click({
     $btnSyncTime.Enabled = $false
     Write-Log 'Synchronizing the clock'
-    [void](Start-BackgroundTask -Functions 'Invoke-Program' -Work {
+    [void](Start-BackgroundTask -Functions 'Invoke-Program', 'Sync-WindowsTime' -Work {
         param($State)
-        $svc = Get-Service -Name W32Time -ErrorAction Stop
-        if ($svc.StartType -eq 'Disabled') { Set-Service -Name W32Time -StartupType Manual -ErrorAction Stop }
-        if ($svc.Status -ne 'Running') { Start-Service -Name W32Time -ErrorAction Stop }
-        $State.Code = Invoke-Program 'w32tm.exe' '/resync /force'
+        $State.Code = Sync-WindowsTime
     } -OnTick {
         param($Task)
         $timeInfo.Text = 'Synchronizing... {0:mm\:ss}' -f $Task.Watch.Elapsed
@@ -179,24 +164,13 @@ $btnSyncTime.Add_Click({
     })
 })
 
-# --- Windows Update ---
 $grpUpdate = New-Section $tabComputer 'Windows Update' 324 172
 
-$updateInfo = New-Object System.Windows.Forms.Label
-$updateInfo.Text     = 'Click Check for Updates to see if this computer needs updates.'
-$updateInfo.Location = New-Object System.Drawing.Point(0, 28)
-$updateInfo.Size     = New-Object System.Drawing.Size(476, 18)
-$updateInfo.AutoEllipsis = $true
-$grpUpdate.Controls.Add($updateInfo)
-
-$updateList = New-Object System.Windows.Forms.ListBox
-$updateList.Location         = New-Object System.Drawing.Point(0, 52)
-$updateList.Size             = New-Object System.Drawing.Size(476, 118)
-$updateList.IntegralHeight   = $false
+$updateInfo = New-Label $grpUpdate 'Click Check for Updates to see if this computer needs updates.' 0 28 '' 476 -Ellipsis
+$updateList = New-ListBox $grpUpdate 0 52 476 118
 $updateList.HorizontalScrollbar = $true
-$updateList.SelectionMode    = 'None'
+$updateList.SelectionMode       = 'None'
 Set-Mono $updateList
-$grpUpdate.Controls.Add($updateList)
 
 $btnUpdate = New-Button $grpUpdate 'Check for Updates' 486 50
 $btnInstallUpdates = New-Button $grpUpdate 'Install' 486 86 -Primary
@@ -205,13 +179,13 @@ $btnInstallUpdates.Enabled = $false
 # Runs as a background task (ui\Background.ps1); searching and installing can take a long time.
 # Install searches again because the COM update objects can't be handed between runspaces.
 $updateWorker = {
-    param($shared, $install)
+    param($shared)
     $session = New-Object -ComObject Microsoft.Update.Session
     $session.ClientApplicationID = 'Deployment Toolkit'
     $result = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0')
     if ($result.ResultCode -ge 4) { throw "search failed (result code $($result.ResultCode))" }
     $shared.Titles = @(foreach ($u in $result.Updates) { $u.Title })
-    if (-not $install) { return }
+    if (-not $shared.Install) { return }
 
     # Updates that need someone to click through their own prompt can't be installed silently.
     $todo = New-Object -ComObject Microsoft.Update.UpdateColl
@@ -278,9 +252,7 @@ $updateDone = {
         Write-Log "Windows Update: $text"
         $btnInstallUpdates.Enabled = ($failed.Count -gt 0)
         if ($shared.RebootRequired) {
-            $restart = [System.Windows.Forms.MessageBox]::Show($form,
-                "Updates installed. Restart now to finish?", $appTitle, 'YesNo', 'Question')
-            if ($restart -eq [System.Windows.Forms.DialogResult]::Yes) { [void](Restart-AndReopen) }
+            if (Confirm-Message 'Updates installed. Restart now to finish?') { [void](Restart-AndReopen) }
         }
         return
     }
@@ -302,7 +274,7 @@ function Start-UpdateWorker([bool]$Install) {
     $btnUpdate.Enabled = $false
     $btnInstallUpdates.Enabled = $false
     $name = if ($Install) { 'Windows Update install' } else { 'Windows Update check' }
-    [void](Start-BackgroundTask -Name $name -Installer:$Install -Work $updateWorker -ArgumentList $Install -OnTick $updateTick -OnDone $updateDone `
+    [void](Start-BackgroundTask -Name $name -Installer:$Install -Work $updateWorker -OnTick $updateTick -OnDone $updateDone `
         -State @{ Install = $Install; Step = 'Checking'; Titles = @(); Results = @(); Skipped = @(); RebootRequired = $false })
 }
 

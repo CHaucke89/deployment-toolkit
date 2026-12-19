@@ -7,7 +7,6 @@ function Add-Field($Parent, [string]$Label, [int]$Y) {
     return New-TextBox $Parent 0 ($Y + 19) 300
 }
 
-# --- Create user (left) ---
 $grpCreate = New-Section $tabUsers 'Create site user' 14 420 20 300
 
 $userPrefix = Add-Field $grpCreate 'Prefix (optional, e.g. Dr.)' 26
@@ -19,21 +18,13 @@ $userPass.Text = $script:DefaultUserPassword
 Set-Mono $userName
 Set-Mono $userPass
 
-$userNote = New-Object System.Windows.Forms.Label
-$userNote.Text     = 'The user is added to the SSCT group and must choose a new password at first sign-in.'
-$userNote.Location = New-Object System.Drawing.Point(0, 280)
-$userNote.Size     = New-Object System.Drawing.Size(300, 34)
-Set-Role $userNote 'Dim'
-$grpCreate.Controls.Add($userNote)
+[void](New-Label $grpCreate 'The user is added to the SSCT group and must choose a new password at first sign-in.' 0 280 'Dim' 300 34)
 
 $btnCreateUser = New-Button $grpCreate 'Create User' 168 320 -Primary
 
-$ssoNote = New-Object System.Windows.Forms.Label
+$ssoNote = New-Label $grpCreate '' 0 362 '' 300 48
 Set-StatusLabel $ssoNote 'Only SSO protocols are installed. Their users sign in with SSO, so local users are usually not needed.' 'Bad'
-$ssoNote.Location  = New-Object System.Drawing.Point(0, 362)
-$ssoNote.Size      = New-Object System.Drawing.Size(300, 48)
-$ssoNote.Visible   = $false
-$grpCreate.Controls.Add($ssoNote)
+$ssoNote.Visible = $false
 
 foreach ($box in @($userPrefix, $userFirst, $userLast, $userName, $userPass)) { Set-EnterButton $box $btnCreateUser }
 
@@ -41,16 +32,11 @@ $updateUsername = { $userName.Text = ConvertTo-SiteUsername $userFirst.Text $use
 $userFirst.Add_TextChanged($updateUsername)
 $userLast.Add_TextChanged($updateUsername)
 
-# --- Existing users (right) ---
 $grpList = New-Section $tabUsers 'Site users (SSCT group)' 14 420 338 300
 
-$userList = New-Object System.Windows.Forms.ListBox
-$userList.Location      = New-Object System.Drawing.Point(0, 26)
-$userList.Size          = New-Object System.Drawing.Size(300, 250)
-$userList.IntegralHeight = $false
+$userList = New-ListBox $grpList 0 26 300 250
 $userList.DisplayMember = 'Display'
 $userList.HorizontalScrollbar = $true
-$grpList.Controls.Add($userList)
 
 $btnResetPass   = New-Button $grpList 'Reset Password' 0 286 146
 $btnRenameUser  = New-Button $grpList 'Change Name' 154 286 146
@@ -90,13 +76,9 @@ $btnCreateUser.Add_Click({
         Show-Message 'Enter a first name, last name, username and password.' 'Warning'
         return
     }
-    if ($ssoNote.Visible) {
-        $go = [System.Windows.Forms.MessageBox]::Show($form,
-            "Only SSO protocols are installed, so a local user is usually not needed.`nCreate '$newUser' anyway?",
-            $appTitle, 'YesNo', 'Question')
-        if ($go -ne [System.Windows.Forms.DialogResult]::Yes) { return }
-    }
-    $fullName = (@($userPrefix.Text.Trim(), $first, $last) | Where-Object { $_ }) -join ' '
+    if ($ssoNote.Visible -and
+        -not (Confirm-Message "Only SSO protocols are installed, so a local user is usually not needed.`nCreate '$newUser' anyway?")) { return }
+    $fullName = Join-FullName $userPrefix.Text.Trim() $first $last
     try {
         New-SiteUser $newUser $fullName $pass
         Show-Message "User '$newUser' ($fullName) created.`nTemporary password: $pass" 'Information' $pass
@@ -140,10 +122,7 @@ $btnRenameUser.Add_Click({
 $btnDeleteUser.Add_Click({
     $u = $userList.SelectedItem
     if ($null -eq $u -or (Test-ProtectedUser $u.Name)) { return }
-    $confirm = [System.Windows.Forms.MessageBox]::Show($form,
-        "Delete the Windows account '$($u.Display.Trim())'?`n`nThis cannot be undone.",
-        $appTitle, 'YesNo', 'Warning', 'Button2')
-    if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    if (-not (Confirm-Message "Delete the Windows account '$($u.Display.Trim())'?`n`nThis cannot be undone." 'Warning' -DefaultNo)) { return }
     Write-Log "Deleting Windows account '$($u.Name)'"
     try {
         Remove-SiteUser $u.Name

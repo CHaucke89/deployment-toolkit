@@ -1,5 +1,5 @@
 # Checks for a newer toolkit release in the background; Shell.ps1 shows it in the header.
-# ReleaseApi returns {tag_name, html_url}: the GitHub latest-release API, or the version gist release.yml writes.
+# ReleaseApi is the version gist release.yml writes: {tag_name, html_url}.
 
 $script:ReleaseApi = 'https://gist.githubusercontent.com/CHaucke89/94020f9a3ad4687c2c8e8299fe819999/raw/cdt-version.json'
 
@@ -15,7 +15,7 @@ function Test-NewerRelease([string]$Tag, [string]$Current) {
 }
 
 # Requests the latest release on a background task (ui\Background.ps1); $OnDone reads State.Tag and State.Url.
-# A private repo answers 404 (401/403 when refused or rate limited), so those set State.Unavailable to the status code instead of an error.
+# A missing gist answers 404 (401/403 when refused or rate limited), so those set State.Unavailable to the status code instead of an error.
 function Start-ReleaseCheck([scriptblock]$OnDone) {
     return Start-BackgroundTask -ArgumentList $script:ReleaseApi -OnDone $OnDone -Work {
         param($State, $Uri)

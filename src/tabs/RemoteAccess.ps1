@@ -2,34 +2,25 @@
 
 $tabRemote = New-Page 'Remote Access' 0xE8AF
 
-# --- LogMeIn ---
 $grpLmi = New-Section $tabRemote 'LogMeIn' 14 124
 
 $sponsors = @(Get-Sponsors $CsvPath $EmbeddedCsv)
 
 $lmiStatus = New-Label $grpLmi '' 0 27
 
-$lmiLabel = New-Label $grpLmi 'Select the sponsor to install LogMeIn for:' 0 51 'Dim'
+[void](New-Label $grpLmi 'Select the sponsor to install LogMeIn for:' 0 51 'Dim')
 
-$combo = New-Object System.Windows.Forms.ComboBox
-$combo.DropDownStyle = 'DropDownList'
-$combo.Location      = New-Object System.Drawing.Point(0, 73)
-$combo.Size          = New-Object System.Drawing.Size(476, 24)
+$combo = New-ComboBox $grpLmi 0 73 476
 $combo.DisplayMember = 'Sponsor'
 foreach ($s in $sponsors) { [void]$combo.Items.Add($s) }
-$grpLmi.Controls.Add($combo)
 
 $btnLmi = New-Button $grpLmi 'Install LogMeIn' 486 71 -Primary
 $btnLmi.Enabled = $false
 
 if ($sponsors.Count -eq 0) {
     $combo.Enabled = $false
-    $lmiNote = New-Object System.Windows.Forms.Label
+    $lmiNote = New-Label $grpLmi '' 0 102 '' $script:PageWidth -Ellipsis
     Set-StatusLabel $lmiNote "No sponsors available. CSV not found or empty: $CsvPath" 'Bad'
-    $lmiNote.Location  = New-Object System.Drawing.Point(0, 102)
-    $lmiNote.Size      = New-Object System.Drawing.Size($script:PageWidth, 18)
-    $lmiNote.AutoEllipsis = $true
-    $grpLmi.Controls.Add($lmiNote)
 }
 
 $combo.Add_SelectedIndexChanged({ $btnLmi.Enabled = ($null -ne $combo.SelectedItem) })
@@ -39,32 +30,20 @@ $btnLmi.Add_Click({
     $choice = $combo.SelectedItem
     if ($null -eq $choice) { return }
     if (-not (Test-InstallerFree)) { return }
-    if (Test-LogMeInInstalled) {
-        $again = [System.Windows.Forms.MessageBox]::Show($form,
-            "LogMeIn is already installed. Install it again for $($choice.Sponsor)?",
-            $appTitle, 'YesNo', 'Question')
-        if ($again -ne [System.Windows.Forms.DialogResult]::Yes) { return }
-    }
+    if ((Test-LogMeInInstalled) -and -not (Confirm-Message "LogMeIn is already installed. Install it again for $($choice.Sponsor)?")) { return }
 
     $script:lmiBusy = $true
     $btnLmi.Enabled = $false
     $combo.Enabled = $false
     Write-Log "Installing LogMeIn for $($choice.Sponsor)"
-    $msi = Join-Path $env:TEMP 'LogMeIn.msi'
-    [void](Start-BackgroundTask -Name 'LogMeIn install' -Installer -Functions 'Invoke-Program' -ArgumentList $msi, $choice.DeployID `
-        -State @{ Sponsor = $choice.Sponsor; Step = 'Downloading latest LogMeIn installer' } -Work {
-        param($State, $Msi, $DeployId)
-        try {
-            $State.CurlCode = Invoke-Program 'curl.exe' ('-sS --fail -L https://secure.logmein.com/logmein.msi -o "{0}"' -f $Msi)
-            if ($State.CurlCode -ne 0) { return }
-            $State.Step = "Installing LogMeIn for $($State.Sponsor)"
-            $State.MsiCode = Invoke-Program 'msiexec.exe' ('/i "{0}" /quiet DEPLOYID={1} INSTALLMETHOD=5 FQDNDESC=1' -f $Msi, $DeployId)
-        } finally {
-            Remove-Item -LiteralPath $Msi -Force -ErrorAction SilentlyContinue
-        }
+    [void](Start-BackgroundTask -Name 'LogMeIn install' -Installer -Functions 'Invoke-Program', 'Install-LogMeIn' -ArgumentList $choice.DeployID `
+        -State @{ Sponsor = $choice.Sponsor; Installing = $false } -Work {
+        param($State, $DeployId)
+        $State.Codes = Install-LogMeIn $DeployId $State
     } -OnTick {
         param($Task)
-        Set-StatusLabel $lmiStatus ('{0}... {1:mm\:ss}' -f $Task.State.Step, $Task.Watch.Elapsed) ''
+        $step = if ($Task.State.Installing) { "Installing LogMeIn for $($Task.State.Sponsor)" } else { 'Downloading latest LogMeIn installer' }
+        Set-StatusLabel $lmiStatus ('{0}... {1:mm\:ss}' -f $step, $Task.Watch.Elapsed) ''
     } -OnDone {
         param($Task)
         $s = $Task.State
@@ -73,33 +52,21 @@ $btnLmi.Add_Click({
         $btnLmi.Enabled = ($null -ne $combo.SelectedItem)
         Update-RemoteTab
         if ($Task.Error) { Show-Message "Unexpected error:`n$($Task.Error)" 'Error'; return }
-        Write-Log ("LogMeIn: curl exit code {0}, msiexec exit code {1} ({2:mm\:ss})" -f $s.CurlCode, $s.MsiCode, $Task.Watch.Elapsed)
-        if ($s.CurlCode -ne 0) {
-            Show-Message "Download failed (curl exit code $($s.CurlCode)). Check the network connection and try again." 'Error'
+        Write-Log ("LogMeIn: curl exit code {0}, msiexec exit code {1} ({2:mm\:ss})" -f $s.Codes.Curl, $s.Codes.Msi, $Task.Watch.Elapsed)
+        if ($s.Codes.Curl -ne 0) {
+            Show-Message "Download failed (curl exit code $($s.Codes.Curl)). Check the network connection and try again." 'Error'
             return
         }
-        switch ($s.MsiCode) {
-            0       { Show-Message "All done! LogMeIn installed for $($s.Sponsor)." 'Information' }
-            { $_ -in 1641, 3010 } { Show-Message "LogMeIn installed for $($s.Sponsor). A reboot is required to finish." 'Information' }
-            1618    { Show-Message 'Installation failed: another installation is already running (msiexec exit code 1618). Wait for it to finish and try again.' 'Error' }
-            default { Show-Message "Installation failed (msiexec exit code $($s.MsiCode))." 'Error' }
-        }
+        $r = Get-ExitResult $s.Codes.Msi
+        if (-not $r.Ok)    { Show-Message "LogMeIn installation failed (msiexec): $($r.Text)." 'Error' }
+        elseif ($r.Restart) { Show-Message "LogMeIn installed for $($s.Sponsor). A reboot is required to finish." 'Information' }
+        else               { Show-Message "All done! LogMeIn installed for $($s.Sponsor)." 'Information' }
     })
 })
 
-# --- Resolve MDM ---
 $grpMdm = New-Section $tabRemote 'Resolve MDM' 148 62
-
-$mdmStatus = New-Object System.Windows.Forms.Label
-$mdmStatus.Location = New-Object System.Drawing.Point(0, 33)
-$mdmStatus.Size     = New-Object System.Drawing.Size(476, 18)
-$mdmStatus.AutoEllipsis = $true
-$grpMdm.Controls.Add($mdmStatus)
-
+$mdmStatus = New-Label $grpMdm '' 0 33 '' 476 -Ellipsis
 $btnMdm = New-Button $grpMdm 'Enroll' 486 27 -Primary
-
-# Enrollment runs in the background; afterwards Windows takes a minute or two to register the device, so the
-# status is polled until it shows Enrolled (or $MdmWaitMinutes pass).
 $script:mdmBusy = $false
 
 $btnMdm.Add_Click({
@@ -128,11 +95,12 @@ $btnMdm.Add_Click({
     })
 })
 
+# After the package installs, Windows takes a minute or two to register the device, so the status is polled until
+# it shows Enrolled (or $MdmWaitMinutes pass).
 function Wait-MdmEnrolled {
-    [void](Start-BackgroundTask -ArgumentList $script:MdmWaitMinutes -Functions 'Test-ResolveMdmEnrolled' -Work {
+    [void](Start-BackgroundTask -ArgumentList $script:MdmWaitMinutes -Functions 'Test-ResolveMdmEnrolled', 'Wait-ResolveMdmEnrolled' -Work {
         param($State, $Minutes)
-        $deadline = (Get-Date).AddMinutes($Minutes)
-        while (-not (Test-ResolveMdmEnrolled) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+        $State.Enrolled = Wait-ResolveMdmEnrolled $Minutes
     } -OnTick {
         param($Task)
         Set-StatusLabel $mdmStatus ('Waiting for Windows to finish enrollment... {0:mm\:ss}' -f $Task.Watch.Elapsed) ''
@@ -140,7 +108,7 @@ function Wait-MdmEnrolled {
         param($Task)
         $script:mdmBusy = $false
         Update-RemoteTab
-        if (Test-ResolveMdmEnrolled) { Write-Log 'Enrolled in Resolve MDM'; return }
+        if ($Task.State.Enrolled) { Write-Log 'Enrolled in Resolve MDM'; return }
         Set-StatusLabel $mdmStatus "Not enrolled yet after $script:MdmWaitMinutes minutes. Check again later." 'Warn'
         Write-Log "Resolve MDM still not enrolled after $script:MdmWaitMinutes minutes" 'WARN'
     })
@@ -161,13 +129,8 @@ function Update-RemoteTab {
     $btnMdm.Enabled = (-not $enrolled) -and [bool]$ppkg
 }
 
-# --- BitLocker ---
 $grpBitLocker = New-Section $tabRemote 'BitLocker encryption status' 224 62
-
-$bitLockerInfo = New-Object System.Windows.Forms.Label
-$bitLockerInfo.Location = New-Object System.Drawing.Point(0, 33)
-$bitLockerInfo.Size     = New-Object System.Drawing.Size(476, 18)
-$grpBitLocker.Controls.Add($bitLockerInfo)
+$bitLockerInfo = New-Label $grpBitLocker '' 0 33 '' 476
 
 $btnBitLocker = New-Button $grpBitLocker 'Refresh' 486 27
 

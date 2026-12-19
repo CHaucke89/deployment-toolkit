@@ -1,5 +1,3 @@
-# USB drive discovery.
-
 function Get-UsbDriveRoots {
     $roots = @()
     try {

@@ -1,5 +1,3 @@
-# Tab: Capture
-
 $tabUsb = New-Page 'Capture' 0xE722
 
 $grpInstallers = New-Section $tabUsb 'Installers' 14 382
@@ -7,24 +5,14 @@ $grpInstallers = New-Section $tabUsb 'Installers' 14 382
 $btnScan   = New-Button $grpInstallers 'Scan USB' 0 24 110
 $btnBrowse = New-Button $grpInstallers 'Browse...' 118 24 110
 
-$usbInfo = New-Object System.Windows.Forms.Label
-$usbInfo.Text     = 'Click Scan USB to look for setup.exe, or Browse... to pick it.'
-$usbInfo.Location = New-Object System.Drawing.Point(240, 30)
-$usbInfo.Size     = New-Object System.Drawing.Size(378, 18)
-$usbInfo.AutoEllipsis = $true
-$grpInstallers.Controls.Add($usbInfo)
+$usbInfo = New-Label $grpInstallers 'Click Scan USB to look for setup.exe, or Browse... to pick it.' 240 30 '' 378 -Ellipsis
 
-$list = New-Object System.Windows.Forms.ListBox
-$list.Location      = New-Object System.Drawing.Point(0, 62)
-$list.Size          = New-Object System.Drawing.Size($script:PageWidth, 278)
-$list.IntegralHeight = $false
+$list = New-ListBox $grpInstallers 0 62 $script:PageWidth 278
 $list.HorizontalScrollbar = $true
 $list.DisplayMember = 'Display'
 $list.DrawMode      = 'OwnerDrawFixed'
 $list.ItemHeight    = 22
-$grpInstallers.Controls.Add($list)
 
-# Legend for the list colors.
 $legendInstalled = New-Label $grpInstallers '' 0 354
 Set-StatusLabel $legendInstalled 'Installed on this computer' 'Good'
 [void](New-Label $grpInstallers "$script:Dot  Not installed" 200 354 'Dim')
@@ -44,11 +32,7 @@ $txtRequest.CharacterCasing = 'Upper'
 $txtResponse = New-TextBox $grpResponse 296 27 90 -Mono
 $txtResponse.ReadOnly = $true
 
-$lblAutoFill = New-Object System.Windows.Forms.Label
-$lblAutoFill.Location = New-Object System.Drawing.Point(406, 30)
-$lblAutoFill.Size     = New-Object System.Drawing.Size(212, 18)
-$lblAutoFill.AutoEllipsis = $true
-$grpResponse.Controls.Add($lblAutoFill)
+$lblAutoFill = New-Label $grpResponse '' 406 30 '' 212 -Ellipsis
 $autoFillTip = New-Object System.Windows.Forms.ToolTip
 
 $script:usbScanned = $false
@@ -59,7 +43,7 @@ $script:usbScanned = $false
 # fall back to matching by version.
 function Update-InstalledMarks {
     $entries = @(Get-CaptureUninstallEntries)
-    $sources = @($entries | Where-Object { $_.Source } | ForEach-Object { Split-Path -Leaf $_.Source.TrimEnd('\') })
+    $sources = @(Get-CaptureSourceFolders $entries)
     $withSource = @($entries | Where-Object { $_.Source } | ForEach-Object { $_.Name })
     $versionOnly = @(Get-CaptureInstalls | Where-Object { $withSource -notcontains $_.Name } |
         ForEach-Object { $_.Name -replace '^Capture ', '' })
@@ -195,10 +179,7 @@ $btnUsb.Add_Click({
     $installed = @(Get-CaptureInstalls)
     if ($installed.Count -gt 0) {
         $names = ($installed | ForEach-Object { $_.Display }) -join ', '
-        $again = [System.Windows.Forms.MessageBox]::Show($form,
-            "Capture is already installed ($names).`nInstall '$(Split-Path -Leaf $choice.Folder)' as well?",
-            $appTitle, 'YesNo', 'Question')
-        if ($again -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        if (-not (Confirm-Message "Capture is already installed ($names).`nInstall '$(Split-Path -Leaf $choice.Folder)' as well?")) { return }
     }
     if (-not (Test-InstallerFree)) { return }
 
@@ -225,19 +206,16 @@ $btnUsb.Add_Click({
         }
         $code = $Task.State.Code
         Write-Log ('Finished: Capture install from {0} (exit code {1}, {2:mm\:ss})' -f $folder, $code, $Task.Watch.Elapsed)
-        switch ($code) {
-            0 {
-                Set-StatusLabel $usbInfo "Installed '$name'." 'Good'
-                Show-Message "Installation completed successfully." 'Information'
-            }
-            { $_ -in 1641, 3010 } {
-                Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish." 'Warn'
-                Show-Message "Installation completed. A reboot is required to finish." 'Information'
-            }
-            default {
-                Set-StatusLabel $usbInfo "The installer for '$name' exited with code $code." 'Bad'
-                Show-Message "The installer exited with code $code.`nIf nothing was installed, run setup.exe from $folder manually." 'Warning'
-            }
+        $r = Get-ExitResult $code
+        if (-not $r.Ok) {
+            Set-StatusLabel $usbInfo "The installer for '$name' exited with code $code." 'Bad'
+            Show-Message "The installer exited with code $code.`nIf nothing was installed, run setup.exe from $folder manually." 'Warning'
+        } elseif ($r.Restart) {
+            Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish." 'Warn'
+            Show-Message "Installation completed. A reboot is required to finish." 'Information'
+        } else {
+            Set-StatusLabel $usbInfo "Installed '$name'." 'Good'
+            Show-Message "Installation completed successfully." 'Information'
         }
     })
 })
@@ -302,16 +280,19 @@ $rcgPs = [PowerShell]::Create()
 [void]$rcgPs.AddScript($rcgListener).AddArgument($script:rcgShared).AddArgument(${function:Get-ResponseCode}.ToString())
 [void]$rcgPs.BeginInvoke()
 
-# Show listener state and copy a request Capture sent into the boxes (UI thread).
+# Shows the listener's state when it changes and copies a request Capture sent into the boxes (UI thread).
 $script:rcgSeenSeq = 0
+$script:rcgShownState = $null
 $rcgTimer = New-Object System.Windows.Forms.Timer
 $rcgTimer.Interval = 500
 $rcgTimer.Add_Tick({
     $state = $script:rcgShared.State
-    $ready = ($state -eq 'Listening')
-    if ($ready) { Set-StatusLabel $lblAutoFill 'Auto-fill ready' 'Good' }
-    else        { Set-StatusLabel $lblAutoFill $state 'Warn' }
-    $autoFillTip.SetToolTip($lblAutoFill, $state)
+    if ($state -ne $script:rcgShownState) {
+        $script:rcgShownState = $state
+        if ($state -eq 'Listening') { Set-StatusLabel $lblAutoFill 'Auto-fill ready' 'Good' }
+        else                        { Set-StatusLabel $lblAutoFill $state 'Warn' }
+        $autoFillTip.SetToolTip($lblAutoFill, $state)
+    }
     if ($script:rcgShared.Seq -ne $script:rcgSeenSeq) {
         $script:rcgSeenSeq = $script:rcgShared.Seq
         $txtRequest.Text = $script:rcgShared.Request

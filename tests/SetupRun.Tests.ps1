@@ -1,4 +1,5 @@
 BeforeAll {
+    $script:DataDir = $TestDrive
     . (Join-Path $PSScriptRoot '../src/lib/SetupRun.ps1')
 }
 

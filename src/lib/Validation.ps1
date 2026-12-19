@@ -1,5 +1,3 @@
-# Pure input helpers (no UI).
-
 # 1-15 letters/digits/hyphens, no leading/trailing hyphen, not only digits.
 function Test-ComputerName([string]$Name) {
     return ($Name -match '^(?!\d+$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,13}[A-Za-z0-9])?$')
@@ -16,4 +14,9 @@ function ConvertTo-SiteUsername([string]$First, [string]$Last) {
     $l = $Last -replace '[^A-Za-z]', ''
     if (-not $f -or -not $l) { return '' }
     return ($f.Substring(0, 1) + $l).ToLower()
+}
+
+# 'Dr. Jane Doe', leaving out the parts that are empty.
+function Join-FullName([string]$Prefix, [string]$First, [string]$Last) {
+    return (@($Prefix, $First, $Last) | Where-Object { $_ }) -join ' '
 }

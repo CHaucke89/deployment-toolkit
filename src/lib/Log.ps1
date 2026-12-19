@@ -34,7 +34,6 @@ function Get-LogLevel([string]$Icon) {
     }
 }
 
-# --- Run header ---
 $toolkitVersion = if ($isExe) { [System.Diagnostics.FileVersionInfo]::GetVersionInfo($procPath).FileVersion } else { 'script' }
 $runAs = if ($isExe) { "exe $procPath" } else { "script $scriptPath" }
 Write-Log ('==== Toolkit started: version {0}, {1}, computer {2}, user {3}\{4}' -f

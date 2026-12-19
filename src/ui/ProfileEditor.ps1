@@ -3,6 +3,8 @@
 
 $script:ProfileNone = '(not set)'
 $script:ScriptChoices = @('Leave as is', 'On', 'Off')
+# Loaded once: the list takes a quarter of a second. The Computer and Setup pages use it too.
+$script:TimeZones = @(Get-TimeZone -ListAvailable)
 
 # Builds the editor filled from $Fields (Get-SiteProfileFields; $null for a new profile). Returns the form; its
 # controls are in $script:pe. -Standalone makes it the app's main window: New and Open buttons, and Save keeps it open.
@@ -47,23 +49,15 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
     [void](New-Label $dlg 'Site Photographer password, letters only' 286 115 'Dim')
 
     [void](New-Label $dlg 'Time zone' 20 149 'Dim')
-    $pe.TimeZone = New-Object System.Windows.Forms.ComboBox
-    $pe.TimeZone.DropDownStyle = 'DropDownList'
+    $pe.TimeZone = New-ComboBox $dlg $x 146 $w
     $pe.TimeZone.DisplayMember = 'DisplayName'
-    $pe.TimeZone.Location = New-Object System.Drawing.Point($x, 146)
-    $pe.TimeZone.Size     = New-Object System.Drawing.Size($w, 24)
     [void]$pe.TimeZone.Items.Add([pscustomobject]@{ Id = ''; DisplayName = $script:ProfileNone })
-    foreach ($tz in @(Get-TimeZone -ListAvailable)) { [void]$pe.TimeZone.Items.Add($tz) }
-    $dlg.Controls.Add($pe.TimeZone)
+    foreach ($tz in $script:TimeZones) { [void]$pe.TimeZone.Items.Add($tz) }
 
     [void](New-Label $dlg 'Sponsor' 20 183 'Dim')
-    $pe.Sponsor = New-Object System.Windows.Forms.ComboBox
-    $pe.Sponsor.DropDownStyle = 'DropDownList'
-    $pe.Sponsor.Location = New-Object System.Drawing.Point($x, 180)
-    $pe.Sponsor.Size     = New-Object System.Drawing.Size($w, 24)
+    $pe.Sponsor = New-ComboBox $dlg $x 180 $w
     [void]$pe.Sponsor.Items.Add($script:ProfileNone)
     foreach ($s in $sponsors) { [void]$pe.Sponsor.Items.Add($s.Sponsor) }
-    $dlg.Controls.Add($pe.Sponsor)
 
     [void](New-Label $dlg 'Installers' 20 217 'Dim')
     # Plain check boxes in a scrolling panel: a CheckedListBox's check marks fail to draw under the toolkit's theming.
@@ -92,15 +86,7 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
     })
 
     [void](New-Label $dlg 'Site users' 20 305 'Dim')
-    $pe.Users = New-Object System.Windows.Forms.ListView
-    $pe.Users.View          = 'Details'
-    $pe.Users.FullRowSelect = $true
-    $pe.Users.HeaderStyle   = 'Nonclickable'
-    $pe.Users.Location      = New-Object System.Drawing.Point($x, 302)
-    $pe.Users.Size          = New-Object System.Drawing.Size(320, 92)
-    [void]$pe.Users.Columns.Add('Name', 200)
-    [void]$pe.Users.Columns.Add('Username', 100)
-    $dlg.Controls.Add($pe.Users)
+    $pe.Users = New-ListView $dlg 92 @(@('Name', 200), @('Username', 100)) $x 302 320
     $btnRemoveUser = New-Button $dlg 'Remove' 448 302
     $btnRemoveUser.Add_Click({ foreach ($item in @($script:pe.Users.SelectedItems)) { $script:pe.Users.Items.Remove($item) } })
 
@@ -119,13 +105,9 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
     $sx = $x
     foreach ($s in $script:HelperScripts) {
         [void](New-Label $dlg $s.Name $sx 454)
-        $c = New-Object System.Windows.Forms.ComboBox
-        $c.DropDownStyle = 'DropDownList'
-        $c.Location = New-Object System.Drawing.Point($sx, 474)
-        $c.Size     = New-Object System.Drawing.Size(148, 24)
+        $c = New-ComboBox $dlg $sx 474 148
         foreach ($choice in $script:ScriptChoices) { [void]$c.Items.Add($choice) }
         $c.SelectedIndex = 0
-        $dlg.Controls.Add($c)
         $pe.Scripts[$s.Name] = $c
         $sx += 156
     }
@@ -155,22 +137,8 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
             $script:pe.OpenPath = $open.FileName
             $script:pe.Form.DialogResult = [System.Windows.Forms.DialogResult]::Retry
         })
-        # Same setting as the toolkit's Dark theme box (Theme.ps1). Set-Theme restyles $form, which is this window here.
-        $pe.Dark = New-Object System.Windows.Forms.CheckBox
-        $pe.Dark.Text     = 'Dark theme'
-        $pe.Dark.AutoSize = $true
-        $pe.Dark.Location = New-Object System.Drawing.Point(240, 558)
-        $pe.Dark.Checked  = $script:Theme.Dark
-        $pe.Dark.TabStop  = $false
-        $dlg.Controls.Add($pe.Dark)
-        $pe.Dark.Add_CheckedChanged({
-            $name = if ($script:pe.Dark.Checked) { 'Dark' } else { 'Light' }
-            if ($name -eq $script:Theme.Name) { return }
-            Set-Theme $name
-            Update-ProfileNamePreview
-        })
+        [void](New-ThemeToggle $dlg 240 558)
     }
-    # Closing with changes not saved asks first.
     $dlg.Add_FormClosing({
         param($sender, $e)
         $pe = $script:pe
@@ -209,12 +177,12 @@ function Set-ProfileEditorFields($Fields) {
     if ($Fields.Sponsor -and $at -lt 0) { $at = $pe.Sponsor.Items.Add($Fields.Sponsor) }
     $pe.Sponsor.SelectedIndex = [math]::Max($at, 0)
     $pe.KeptScripts = [ordered]@{}
-    foreach ($name in $Fields.Scripts.Keys) { if (-not $pe.Scripts.ContainsKey($name)) { $pe.KeptScripts[$name] = $Fields.Scripts[$name] } }
+    foreach ($name in $Fields.Scripts.Keys) {
+        if (-not $pe.Scripts.ContainsKey($name)) { $pe.KeptScripts[$name] = $Fields.Scripts[$name] }
+        else { $pe.Scripts[$name].SelectedItem = if ($Fields.Scripts[$name]) { 'On' } else { 'Off' } }
+    }
     Add-ProfileInstallers $Fields.Installers $true ''
     foreach ($u in $Fields.Users) { Add-ProfileUser $u.Prefix $u.First $u.Last }
-    foreach ($name in $Fields.Scripts.Keys) {
-        if ($pe.Scripts.ContainsKey($name)) { $pe.Scripts[$name].SelectedItem = if ($Fields.Scripts[$name]) { 'On' } else { 'Off' } }
-    }
     $pe.Mdm.Checked = $Fields.ResolveMdm
 }
 
@@ -240,12 +208,8 @@ function Add-ProfileInstallers([string[]]$Names, [bool]$Checked, [string]$NoneTe
 }
 
 function Add-ProfileUser([string]$Prefix, [string]$First, [string]$Last) {
-    $username = ConvertTo-SiteUsername $First $Last
-    $full = (@($Prefix, $First, $Last) | Where-Object { $_ }) -join ' '
-    $item = New-Object System.Windows.Forms.ListViewItem($full)
-    [void]$item.SubItems.Add($username)
-    $item.Tag = [pscustomobject]@{ Prefix = $Prefix; First = $First; Last = $Last }
-    [void]$script:pe.Users.Items.Add($item)
+    Add-ListRow $script:pe.Users @((Join-FullName $Prefix $First $Last), (ConvertTo-SiteUsername $First $Last)) `
+        ([pscustomobject]@{ Prefix = $Prefix; First = $First; Last = $Last })
 }
 
 function Add-ProfileUserFromBoxes {
@@ -269,10 +233,7 @@ function Update-ProfileNamePreview {
     if (-not $name -and $pe.KeptName -and -not $pe.Code.Text.Trim()) {
         Set-StatusLabel $pe.NamePreview "Keeps the profile's name $($pe.KeptName). Enter the billing code to replace it." 'Warn'
     }
-    elseif (-not $name) {
-        Set-StatusLabel $pe.NamePreview 'Enter the billing code and site number to name the computer.' ''
-        $pe.NamePreview.ForeColor = $script:Theme.Dim
-    }
+    elseif (-not $name) { Set-StatusLabel $pe.NamePreview 'Enter the billing code and site number to name the computer.' 'Dim' }
     elseif (Test-ComputerName $name) { Set-StatusLabel $pe.NamePreview "Computer name: $name" 'Good' }
     else { Set-StatusLabel $pe.NamePreview "$name is not a valid name (at most 15 letters, digits or hyphens)" 'Bad' }
 }
@@ -349,20 +310,13 @@ function Save-SiteProfile($Fields, [string]$Path) {
 function Show-ProfileEditor([string]$Path) {
     $fields = $null
     if ($Path) {
-        $fields = Get-SiteProfileFields ([System.IO.File]::ReadAllText($Path))
+        $fields = Read-SiteProfileFields $Path
         if (-not $fields) { Show-Message "$Path is not a site profile the editor can read." 'Warning'; return $null }
     }
     $dlg = New-ProfileEditor $fields
     $script:pe.Path = $Path
     [void]$dlg.ShowDialog($form)
     $saved = $dlg.Tag
-    Remove-ProfileEditor $dlg
+    $dlg.Dispose()
     return $saved
-}
-
-# Disposes an editor window and forgets the theme roles of its controls.
-function Remove-ProfileEditor($Dialog) {
-    foreach ($c in @($script:Roles.Keys | Where-Object { $_.FindForm() -eq $Dialog })) { [void]$script:Roles.Remove($c) }
-    [void]$script:TitleBarPending.Remove($Dialog)
-    $Dialog.Dispose()
 }

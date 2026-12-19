@@ -1,5 +1,5 @@
-# Read-only machine checks used by the Summary and Remote Access tabs, plus the helper scripts and
-# Resolve MDM package (ported from SetupTool.ps1). Requires CaptureCleanup.ps1 (Capture paths).
+# Read-only machine checks for the pages and the pre-flight check, plus the helper scripts and the Resolve MDM
+# package. Requires CaptureCleanup.ps1 (Capture paths).
 
 function Get-MachineInfo {
     $product = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue
@@ -40,10 +40,19 @@ function Get-BitLockerState([string]$Summary) {
     return 'Bad'
 }
 
+# Programs and Features entries: Name (DisplayName) and Source (InstallSource). Reads only those two values,
+# several times faster than Get-ItemProperty, which reads every value of every key.
+function Get-UninstallEntries {
+    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+                      'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
+        foreach ($key in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            [pscustomobject]@{ Name = [string]$key.GetValue('DisplayName'); Source = [string]$key.GetValue('InstallSource') }
+        }
+    }
+}
+
 function Test-LogMeInInstalled {
-    $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
-    return [bool](Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'LogMeIn' })
+    return [bool](Get-UninstallEntries | Where-Object { $_.Name -eq 'LogMeIn' })
 }
 
 # Resolve MDM (Miradore) enrollment, read from the Windows MDM enrollment keys.
@@ -60,7 +69,7 @@ function Test-ResolveMdmEnrolled {
 # the Cleanup Tool renames a cleaned version's logs, so a cleaned version shows no Site ID until it is set again.
 function Get-SiteIdFromLogs([string]$VersionName, [string]$Protocol) {
     $pattern = "Center ID set to (\S+) for '{0}'" -f [regex]::Escape($Protocol)
-    $logs = Get-ChildItem -LiteralPath 'C:\ProgramData\ExampleImaging\DiagLib' -Filter "$VersionName*.log" -ErrorAction SilentlyContinue
+    $logs = Get-ChildItem -LiteralPath (Join-Path $script:CaptureDataRoot 'DiagLib') -Filter "$VersionName*.log" -ErrorAction SilentlyContinue
     foreach ($log in @($logs | Sort-Object LastWriteTime -Descending)) {
         $hit = Select-String -LiteralPath $log.FullName -Pattern $pattern -ErrorAction SilentlyContinue | Select-Object -Last 1
         if ($hit) { return $hit.Matches[0].Groups[1].Value }
@@ -108,13 +117,17 @@ function Find-ScriptsFile([string]$RelPath) {
     return $null
 }
 
-# 'Not installed', 'On' or 'Off'.
-function Get-HelperTaskState([string]$Task) {
-    $t = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $t) { return 'Not installed' }
-    if ("$($t.State)" -eq 'Disabled') { return 'Off' }
-    return 'On'
+# Task name -> 'Not installed', 'On' or 'Off', from one Get-ScheduledTask call (each takes about half a second).
+function Get-HelperTaskStates([string[]]$Tasks) {
+    $states = @{}
+    foreach ($n in $Tasks) { $states[$n] = 'Not installed' }
+    foreach ($t in @(Get-ScheduledTask -TaskName $Tasks -ErrorAction SilentlyContinue)) {
+        if ($states[$t.TaskName] -eq 'Not installed') { $states[$t.TaskName] = if ("$($t.State)" -eq 'Disabled') { 'Off' } else { 'On' } }
+    }
+    return $states
 }
+
+function Get-HelperTaskState([string]$Task) { return (Get-HelperTaskStates $Task)[$Task] }
 
 function Set-HelperTaskEnabled([string]$Task, [bool]$Enabled) {
     $t = Get-ScheduledTask -TaskName $Task -ErrorAction Stop | Select-Object -First 1

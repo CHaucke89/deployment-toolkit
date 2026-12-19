@@ -1,31 +1,17 @@
-# Tab: Cleanup Tool
-
 $tabClean = New-Page 'Cleanup Tool' 0xE74D
 
 $grpDirty = New-Section $tabClean 'Needs cleanup' 14 330 20 300
-$dirtyList = New-Object System.Windows.Forms.ListBox
-$dirtyList.Location      = New-Object System.Drawing.Point(0, 26)
-$dirtyList.Size          = New-Object System.Drawing.Size(300, 304)
-$dirtyList.IntegralHeight = $false
+$dirtyList = New-ListBox $grpDirty 0 26 300 304
 $dirtyList.SelectionMode = 'MultiExtended'
 $dirtyList.DisplayMember = 'Display'
-$grpDirty.Controls.Add($dirtyList)
 
 $grpClean = New-Section $tabClean 'Already clean' 14 330 338 300
-$cleanList = New-Object System.Windows.Forms.ListBox
-$cleanList.Location      = New-Object System.Drawing.Point(0, 26)
-$cleanList.Size          = New-Object System.Drawing.Size(300, 304)
-$cleanList.IntegralHeight = $false
+$cleanList = New-ListBox $grpClean 0 26 300 304
 $cleanList.DisplayMember = 'Display'
 $cleanList.SelectionMode = 'None'
-$grpClean.Controls.Add($cleanList)
 
-$cleanNote = New-Object System.Windows.Forms.Label
-$cleanNote.Text     = "Clean Selected deletes the selected versions' site data (registered users are kept) and opens Capture to set the Site ID. Set Site IDs opens every installed version so you can set its Site ID."
-$cleanNote.Location = New-Object System.Drawing.Point(20, 356)
-$cleanNote.Size     = New-Object System.Drawing.Size($script:PageWidth, 36)
-Set-Role $cleanNote 'Dim'
-$tabClean.Controls.Add($cleanNote)
+[void](New-Label $tabClean ("Clean Selected deletes the selected versions' site data (registered users are kept) and opens Capture " +
+    'to set the Site ID. Set Site IDs opens every installed version so you can set its Site ID.') 20 356 'Dim' $script:PageWidth 36)
 
 $btnRefresh = New-Button $tabClean 'Refresh' 20 482 110
 $btnSiteIds = New-Button $tabClean 'Set Site IDs' 138 482 120
@@ -38,7 +24,6 @@ function Update-CleanupLists {
     foreach ($v in (Get-CaptureVersions)) {
         if ($v.Dirty) { [void]$dirtyList.Items.Add($v) } else { [void]$cleanList.Items.Add($v) }
     }
-    # Preselect everything that needs cleaning.
     for ($i = 0; $i -lt $dirtyList.Items.Count; $i++) { $dirtyList.SetSelected($i, $true) }
     $btnClean.Enabled = ($dirtyList.SelectedItems.Count -gt 0)
 }
@@ -49,16 +34,21 @@ $tabs.Add_SelectedIndexChanged({
     if ($tabs.SelectedTab -eq $tabClean) { Update-CleanupLists }
 })
 
+# Opens a Capture version and waits until it is closed again.
+function Wait-CaptureClosed([string]$Display, [string]$Exe) {
+    $text = "Waiting for $Display to close..."
+    Enter-Busy $text
+    try { [void](Invoke-WithProgress $Exe $null (Split-Path -Parent $Exe) 'Normal' $text) }
+    finally { Exit-Busy }
+}
+
 $btnClean.Add_Click({
     $selected = @($dirtyList.SelectedItems)
     if ($selected.Count -eq 0) { return }
     if (-not (Test-CaptureInstallIdle)) { return }
 
     $names = ($selected | ForEach-Object { $_.Display }) -join "`n"
-    $confirm = [System.Windows.Forms.MessageBox]::Show($form,
-        "Clean the database for:`n$names`n`nThis deletes site data and cannot be undone.",
-        $appTitle, 'YesNo', 'Warning')
-    if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    if (-not (Confirm-Message "Clean the database for:`n$names`n`nThis deletes site data and cannot be undone." 'Warning')) { return }
 
     try {
         foreach ($v in $selected) {
@@ -75,9 +65,7 @@ $btnClean.Add_Click({
                 continue
             }
             Show-Message "Site ID MUST be set. Click OK to open $($v.Display)." 'Warning'
-            Enter-Busy "Waiting for $($v.Display) to close..."
-            [void](Invoke-WithProgress $exe $null (Split-Path -Parent $exe) 'Normal' "Waiting for $($v.Display) to close...")
-            Exit-Busy
+            Wait-CaptureClosed $v.Display $exe
         }
 
         try {
@@ -103,10 +91,7 @@ $btnSiteIds.Add_Click({
         return
     }
     $names = ($installs | ForEach-Object { $_.Display }) -join "`n"
-    $confirm = [System.Windows.Forms.MessageBox]::Show($form,
-        "Open each version in turn to set its Site ID?`n$names`n`nVersions without registered users get a copy from another version. Existing registered users are never replaced.",
-        $appTitle, 'YesNo', 'Question')
-    if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    if (-not (Confirm-Message "Open each version in turn to set its Site ID?`n$names`n`nVersions without registered users get a copy from another version. Existing registered users are never replaced.")) { return }
 
     $copied = @()
     try {
@@ -117,15 +102,8 @@ $btnSiteIds.Add_Click({
     }
     foreach ($v in $installs) {
         Show-Message "Set the Site ID in $($v.Display), then close it.`nClick OK to open it." 'Information'
-        Enter-Busy "Waiting for $($v.Display) to close..."
-        try {
-            [void](Invoke-WithProgress $v.Exe $null (Split-Path -Parent $v.Exe) 'Normal' "Waiting for $($v.Display) to close...")
-        } catch {
-            Exit-Busy
-            Show-Message "Could not open $($v.Display):`n$($_.Exception.Message)" 'Error'
-            continue
-        }
-        Exit-Busy
+        try { Wait-CaptureClosed $v.Display $v.Exe }
+        catch { Show-Message "Could not open $($v.Display):`n$($_.Exception.Message)" 'Error' }
     }
     Update-CleanupLists
     $done = 'Site IDs done.'

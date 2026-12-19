@@ -6,7 +6,6 @@ $client = $form.ClientSize
 $bodyTop    = $script:HeaderHeight + 1
 $bodyHeight = $script:PageSize.Height
 
-# --- Header ---
 $header = New-Panel $form 'Side' 0 0 $client.Width $script:HeaderHeight
 [void](New-Panel $form 'Line' 0 $script:HeaderHeight $client.Width 1)
 
@@ -75,7 +74,7 @@ function Update-HeaderRight {
 }
 
 function Start-Preflight {
-    if ($script:preflightTask -and -not $script:preflightTask.Done) { return }
+    if (Test-TaskRunning $script:preflightTask) { return }
     $script:preflightTask = Start-BackgroundTask -ArgumentList $sponsors.Count -Work {
         param($State, $SponsorCount)
         $State.Facts = Get-PreflightFacts $SponsorCount
@@ -119,11 +118,7 @@ $hdrPreflight.Add_Click({
         $item = $preflightMenu.Items.Add($text)
         $item.ForeColor = $t.Warn
         $item.Tag = $issue.Page
-        $item.Add_Click({
-            $name = $this.Tag
-            $page = $tabs.TabPages | Where-Object { $_.Text -eq $name } | Select-Object -First 1
-            if ($page) { $tabs.SelectedTab = $page }
-        })
+        $item.Add_Click({ [void](Select-Page $this.Tag) })
     }
     if ($script:PreflightIssues.Count) { [void]$preflightMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
     $again = $preflightMenu.Items.Add('Check again')
@@ -132,7 +127,6 @@ $hdrPreflight.Add_Click({
 })
 Start-Preflight
 
-# --- Pages ---
 $content = New-Panel $form '' ($script:SideWidth + 1) $bodyTop $script:PageSize.Width $bodyHeight
 $content.Controls.Add($tabs)
 
@@ -146,7 +140,6 @@ function Update-PageBounds {
 }
 Update-PageBounds
 
-# --- Sidebar ---
 $sidebar = New-Panel $form 'Side' 0 $bodyTop $script:SideWidth $bodyHeight
 [void](New-Panel $form 'Line' $script:SideWidth $bodyTop 1 $bodyHeight)
 
@@ -168,15 +161,13 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
     $b.TabStop   = $false
     Set-Role $b 'Nav'
     $b.Add_Click({ $tabs.SelectedTab = $this.Tag.Page })
+    # The page's icon, and a status dot from the Summary's checks (Summary.ps1's Set-PageStates): worst of the page's checks.
     $b.Add_Paint({
         param($sender, $e)
-        if (-not $iconFont -or -not $sender.Tag.Icon) { return }
-        $r = New-Object System.Drawing.Rectangle(16, 0, 20, $sender.Height)
-        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$sender.Tag.Icon, $iconFont, $r, $sender.ForeColor, $script:CenterFlags)
-    })
-    # Status dot from the Summary's checks (Summary.ps1's Set-PageStates): worst of the page's checks.
-    $b.Add_Paint({
-        param($sender, $e)
+        if ($iconFont -and $sender.Tag.Icon) {
+            $r = New-Object System.Drawing.Rectangle(16, 0, 20, $sender.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$sender.Tag.Icon, $iconFont, $r, $sender.ForeColor, $script:CenterFlags)
+        }
         $state = $script:PageStates[$sender.Tag.Page.Text]
         if (-not $state) { return }
         $e.Graphics.SmoothingMode = 'AntiAlias'
@@ -204,20 +195,8 @@ function Update-Nav {
 $tabs.Add_SelectedIndexChanged({ Update-Nav })
 Add-ThemeHook { Update-Nav }
 
-$chkDark = New-Object System.Windows.Forms.CheckBox
-$chkDark.Text     = 'Dark theme'
-$chkDark.Location = New-Object System.Drawing.Point(18, ($bodyHeight - 32))
-$chkDark.AutoSize = $true
-$chkDark.Checked  = $script:Theme.Dark
-$chkDark.TabStop  = $false
-Set-Role $chkDark 'Dim'
-$sidebar.Controls.Add($chkDark)
-$chkDark.Add_CheckedChanged({
-    $name = if ($chkDark.Checked) { 'Dark' } else { 'Light' }
-    if ($name -ne $script:Theme.Name) { Set-Theme $name }
-})
+$chkDark = New-ThemeToggle $sidebar 18 ($bodyHeight - 32) 'Dim'
 
-# --- Status bar ---
 $statusTop = $client.Height - $script:StatusHeight
 [void](New-Panel $form 'Line' 0 ($statusTop - 1) $client.Width 1)
 $statusBar = New-Panel $form 'Side' 0 $statusTop $client.Width $script:StatusHeight
@@ -227,8 +206,7 @@ $statusBarLog.Left = $client.Width - $statusBarLog.PreferredWidth - 14
 
 # -StartPage (Install-Toolkit.ps1) opens on that page, as when the toolkit reopens after a restart.
 function Select-StartPage([string]$Name) {
-    $page = $tabs.TabPages | Where-Object { $_.Text -eq $Name } | Select-Object -First 1
-    if ($page) { $tabs.SelectedTab = $page; Write-Log "Opened on the $Name page" }
+    if (Select-Page $Name) { Write-Log "Opened on the $Name page" }
     else { Write-Log "No page named '$Name' to open on" 'WARN' }
 }
 

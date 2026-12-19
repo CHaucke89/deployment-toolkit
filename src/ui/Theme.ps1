@@ -236,6 +236,7 @@ function Set-ControlTheme($Control) {
         if ($Control.IsHandleCreated) { Set-NativeTheme $Control $dark $true }
         elseif ($script:TitleBarPending.Add($Control)) {
             $Control.Add_HandleCreated({ Set-NativeTheme $this $script:Theme.Dark $true })
+            $Control.Add_Disposed({ [void]$script:TitleBarPending.Remove($this) })
         }
     } else {
         switch -Wildcard ($role) {
@@ -277,4 +278,21 @@ function Set-Theme([string]$Name, [bool]$Save = $true) {
         Save-ThemeSetting $Name
         Write-Log "Theme set to $Name"
     }
+}
+
+# The 'Dark theme' check box. Set-Theme restyles $form, which is the editor window in Profile-Editor.ps1.
+function New-ThemeToggle($Parent, [int]$X, [int]$Y, [string]$Role) {
+    $c = New-Object System.Windows.Forms.CheckBox
+    $c.Text     = 'Dark theme'
+    $c.Location = New-Object System.Drawing.Point($X, $Y)
+    $c.AutoSize = $true
+    $c.Checked  = $script:Theme.Dark
+    $c.TabStop  = $false
+    if ($Role) { Set-Role $c $Role }
+    $c.Add_CheckedChanged({
+        $name = if ($this.Checked) { 'Dark' } else { 'Light' }
+        if ($name -ne $script:Theme.Name) { Set-Theme $name }
+    })
+    $Parent.Controls.Add($c)
+    return $c
 }

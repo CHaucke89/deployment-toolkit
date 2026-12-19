@@ -51,7 +51,7 @@ $path = $ProfilePath
 while ($true) {
     $fields = $null
     if ($path) {
-        try { $fields = Get-SiteProfileFields ([System.IO.File]::ReadAllText($path)) } catch { }
+        $fields = Read-SiteProfileFields $path
         if (-not $fields) {
             [void][System.Windows.Forms.MessageBox]::Show("$path is not a site profile the editor can read.", $appTitle, 'OK', 'Warning')
             $path = $null
@@ -62,7 +62,7 @@ while ($true) {
     if ($path) { $form.Text = '{0} - {1}' -f $appTitle, (Split-Path -Leaf $path) }
     $result = $form.ShowDialog()
     $path = $script:pe.OpenPath
-    Remove-ProfileEditor $form
+    $form.Dispose()
     if ($result -ne [System.Windows.Forms.DialogResult]::Retry) { break }
 }
 Write-Log '==== Profile editor closed'

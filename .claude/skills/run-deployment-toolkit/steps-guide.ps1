@@ -185,7 +185,7 @@ $dlg.Show()
 $pe.Site.Select($pe.Site.Text.Length, 0)
 Save-ScreenShot 'profile-editor' $dlg
 $dlg.TopMost = $false
-Remove-ProfileEditor $dlg
+$dlg.Dispose()
 
 $chkDark.Checked = $false
 Wait-UI 300

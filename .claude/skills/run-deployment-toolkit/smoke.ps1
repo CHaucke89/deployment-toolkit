@@ -11,11 +11,14 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 }
 
 # 1. Every file parses, and uses nothing Windows PowerShell 5.1 can't parse (the app runs on 5.1).
+# The parse trees are kept by repo-relative path (forward slashes) for the later checks.
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -Filter *.ps1 | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' })
+$parsed = @{}
 foreach ($f in $files) {
     $tokens = $null; $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
     $rel = $f.FullName.Substring($root.Length + 1)
+    $parsed[$rel -replace '\\', '/'] = $ast
     Check "parse $rel" ($errors.Count -eq 0) (($errors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; ')
     $ps7 = $ast.FindAll({ param($n)
         $n -is [System.Management.Automation.Language.TernaryExpressionAst] -or
@@ -65,33 +68,30 @@ Invoke-Expression $fn.Extent.Text
 $cases = [ordered]@{ '00000001' = '10000000'; 'abcdef12' = '21FEDCBA'; '1234567' = '--------'; 'ZZZZZZZZ' = '--------' }
 foreach ($k in $cases.Keys) { $got = Get-ResponseCode $k; Check "Get-ResponseCode '$k' -> $($cases[$k])" ($got -eq $cases[$k]) "got $got" }
 
-$appFunctions = @(Get-ChildItem $src -Recurse -Filter *.ps1 | ForEach-Object {
-    [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$null).FindAll(
-        { param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name })
+$appFunctions = @($parsed.Keys | Where-Object { $_ -like 'src/*' } | ForEach-Object {
+    $parsed[$_].FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name })
 
 # 5. The build's inlining step (Build-Toolkit-Exe.ps1 without PS2EXE): markers found, result parses.
-$entry = Get-Content -LiteralPath (Join-Path $root 'Install-Toolkit.ps1') -Raw
-$b = $entry.IndexOf('# __SOURCES_BEGIN__'); $e = $entry.IndexOf('# __SOURCES_END__')
-Check 'build markers present' ($b -ge 0 -and $e -gt $b)
-Check 'embedded CSV marker present' ($entry.Contains('$EmbeddedCsv = $null # __EMBEDDED_CSV__'))
-$inlined = ($order | ForEach-Object { Get-Content -LiteralPath (Join-Path $src ($_ -replace '\\', '/')) -Raw }) -join "`r`n"
-$single = $entry.Substring(0, $b) + $inlined + $entry.Substring($e + '# __SOURCES_END__'.Length)
-$errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($single, [ref]$null, [ref]$errs)
-Check 'inlined single-file script parses' ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+# Returns the inlined script's parse tree.
+function Test-Inlined([string]$Entry, [string[]]$Order, [string]$Label) {
+    $text = Get-Content -LiteralPath (Join-Path $root $Entry) -Raw
+    $b = $text.IndexOf('# __SOURCES_BEGIN__'); $e = $text.IndexOf('# __SOURCES_END__')
+    Check "$Label build markers present" ($b -ge 0 -and $e -gt $b -and $text.Contains('$EmbeddedCsv = $null # __EMBEDDED_CSV__'))
+    $inlined = ($Order | ForEach-Object { Get-Content -LiteralPath (Join-Path $src ($_ -replace '\\', '/')) -Raw }) -join "`r`n"
+    $single = $text.Substring(0, $b) + $inlined + $text.Substring($e + '# __SOURCES_END__'.Length)
+    $errs = $null; $ast = [System.Management.Automation.Language.Parser]::ParseInput($single, [ref]$null, [ref]$errs)
+    Check "$Label inlined script parses" ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+    return $ast
+}
+[void](Test-Inlined 'Install-Toolkit.ps1' $order 'toolkit')
 
 # Same for the standalone profile editor (Profile-Editor.ps1 + ProfileEditorLoadOrder.ps1).
 $edOrder = @(& (Join-Path $src 'ProfileEditorLoadOrder.ps1'))
 foreach ($rel in $edOrder) { Check "editor load order: $rel is in LoadOrder" ($order -contains $rel) }
-$edEntry = Get-Content -LiteralPath (Join-Path $root 'Profile-Editor.ps1') -Raw
-$b = $edEntry.IndexOf('# __SOURCES_BEGIN__'); $e = $edEntry.IndexOf('# __SOURCES_END__')
-Check 'editor build markers present' ($b -ge 0 -and $e -gt $b -and $edEntry.Contains('$EmbeddedCsv = $null # __EMBEDDED_CSV__'))
-$edInlined = ($edOrder | ForEach-Object { Get-Content -LiteralPath (Join-Path $src ($_ -replace '\\', '/')) -Raw }) -join "`r`n"
-$edSingle = $edEntry.Substring(0, $b) + $edInlined + $edEntry.Substring($e + '# __SOURCES_END__'.Length)
-$errs = $null; $edAst = [System.Management.Automation.Language.Parser]::ParseInput($edSingle, [ref]$null, [ref]$errs)
-Check 'inlined profile editor parses' ($errs.Count -eq 0) (($errs | Select-Object -First 3 | ForEach-Object Message) -join '; ')
+$edAst = Test-Inlined 'Profile-Editor.ps1' $edOrder 'profile editor'
 # Every toolkit function the editor's own code calls is in its files, so it doesn't lean on a toolkit page.
 $edDefined = @($edAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name)
-$edOwn = foreach ($f in 'Profile-Editor.ps1', 'src/ui/ProfileEditor.ps1') { [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $f), [ref]$null, [ref]$null) }
+$edOwn = foreach ($f in 'Profile-Editor.ps1', 'src/ui/ProfileEditor.ps1') { $parsed[$f] }
 $edCalls = @($edOwn | ForEach-Object { $_.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) } |
     ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -match '^[A-Z][a-z]+-[A-Z]' } | Sort-Object -Unique)
 $missing = @($edCalls | Where-Object { $edDefined -notcontains $_ -and $appFunctions -contains $_ })
@@ -101,7 +101,7 @@ Check 'profile editor defines every toolkit function it calls' ($missing.Count -
 # Scope is ignored (all src files share one script scope), so this catches typos, not use-before-assign.
 $appFiles = @('Install-Toolkit.ps1') + @($order | ForEach-Object { 'src/' + ($_ -replace '\\', '/') })
 $asts = [ordered]@{}
-foreach ($rel in $appFiles) { $asts[$rel] = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $rel), [ref]$null, [ref]$null) }
+foreach ($rel in $appFiles) { $asts[$rel] = $parsed[$rel] }
 $isVar = { param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }
 function Get-VarName($v) { $v.VariablePath.UserPath -replace '^(script|global|local|private):', '' }
 $assigned = @{}

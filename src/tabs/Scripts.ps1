@@ -8,16 +8,8 @@ $grpScripts = New-Section $tabScripts 'helper scripts' 14 ($rowsHeight + 52)
 $scriptRows = foreach ($i in 0..($script:HelperScripts.Count - 1)) {
     $def = $script:HelperScripts[$i]
     $y = 26 + $i * 38
-    $name = New-Object System.Windows.Forms.Label
-    $name.Text     = $def.Name
-    $name.Location = New-Object System.Drawing.Point(0, ($y + 6))
-    $name.Size     = New-Object System.Drawing.Size(180, 18)
-    $grpScripts.Controls.Add($name)
-
-    $state = New-Object System.Windows.Forms.Label
-    $state.Location = New-Object System.Drawing.Point(190, ($y + 6))
-    $state.Size     = New-Object System.Drawing.Size(130, 18)
-    $grpScripts.Controls.Add($state)
+    [void](New-Label $grpScripts $def.Name 0 ($y + 6) '' 180)
+    $state = New-Label $grpScripts '' 190 ($y + 6) '' 130
 
     $buttons = foreach ($b in @(@('Install', 330), @('Turn On', 429), @('Turn Off', 528))) {
         $btn = New-Button $grpScripts $b[0] $b[1] $y 90
@@ -27,11 +19,8 @@ $scriptRows = foreach ($i in 0..($script:HelperScripts.Count - 1)) {
     [pscustomobject]@{ Def = $def; State = $state; Install = $buttons[0]; On = $buttons[1]; Off = $buttons[2]; Busy = $false }
 }
 
-$scriptsNote = New-Object System.Windows.Forms.Label
+$scriptsNote = New-Label $grpScripts '' 0 ($rowsHeight + 32) '' $script:PageWidth
 Set-StatusLabel $scriptsNote 'Script files not found. Put the Scripts folder next to DeployToolkit.exe to install them.' 'Bad'
-$scriptsNote.Location  = New-Object System.Drawing.Point(0, ($rowsHeight + 32))
-$scriptsNote.Size      = New-Object System.Drawing.Size($script:PageWidth, 18)
-$grpScripts.Controls.Add($scriptsNote)
 
 foreach ($row in $scriptRows) {
     $row.Install.Add_Click({
@@ -73,9 +62,10 @@ foreach ($row in $scriptRows) {
 
 function Update-ScriptsTab {
     $missing = $false
+    $states = Get-HelperTaskStates @($scriptRows | ForEach-Object { $_.Def.Task })
     foreach ($row in $scriptRows) {
         if ($row.Busy) { continue }
-        $state = Get-HelperTaskState $row.Def.Task
+        $state = $states[$row.Def.Task]
         $hasBat = [bool](Find-ScriptsFile $row.Def.Installer)
         if ($state -eq 'Not installed' -and -not $hasBat) { $missing = $true }
         Set-StatusLabel $row.State $state $(if ($state -eq 'On') { 'Good' } else { 'Bad' })

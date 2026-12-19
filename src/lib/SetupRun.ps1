@@ -2,7 +2,7 @@
 # Requires Status.ps1, Users.ps1 and Invoke-Program (ui\Background.ps1).
 
 $script:MdmWaitMinutes = 3
-$script:SetupResumeFile = "$env:ProgramData\DeploymentToolkit\setup-resume.json"
+$script:SetupResumeFile = Join-Path $script:DataDir 'setup-resume.json'
 
 # Restart: a restart is needed at the end. Reboot: the run stops here and the window restarts the computer now.
 function New-StepResult([bool]$Ok, [string]$Text, [bool]$Restart = $false, [bool]$Reboot = $false) {
@@ -38,6 +38,36 @@ function Get-ExitResult([int]$Code) {
     return New-StepResult $false "Exit code $Code"
 }
 
+# Starts the Windows Time service if needed and resyncs the clock. Returns w32tm's exit code.
+function Sync-WindowsTime {
+    $svc = Get-Service -Name W32Time -ErrorAction Stop
+    if ($svc.StartType -eq 'Disabled') { Set-Service -Name W32Time -StartupType Manual -ErrorAction Stop }
+    if ($svc.Status -ne 'Running') { Start-Service -Name W32Time -ErrorAction Stop }
+    return Invoke-Program 'w32tm.exe' '/resync /force'
+}
+
+# Downloads the latest LogMeIn installer and installs it for a sponsor's DeployID. Returns the exit codes .Curl and
+# .Msi ($null when the download failed). $State.Installing is set once the download is done.
+function Install-LogMeIn([string]$DeployId, $State = @{}) {
+    $msi = Join-Path $env:TEMP 'LogMeIn.msi'
+    try {
+        $codes = @{ Curl = Invoke-Program 'curl.exe' ('-sS --fail -L https://secure.logmein.com/logmein.msi -o "{0}"' -f $msi); Msi = $null }
+        if ($codes.Curl -ne 0) { return $codes }
+        $State.Installing = $true
+        $codes.Msi = Invoke-Program 'msiexec.exe' ('/i "{0}" /quiet DEPLOYID={1} INSTALLMETHOD=5 FQDNDESC=1' -f $msi, $DeployId)
+        return $codes
+    } finally {
+        Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Windows takes a minute or two to register the device after the package installs. $true once it has.
+function Wait-ResolveMdmEnrolled([int]$Minutes) {
+    $deadline = (Get-Date).AddMinutes($Minutes)
+    while (-not (Test-ResolveMdmEnrolled) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+    return Test-ResolveMdmEnrolled
+}
+
 # An installer folder (one holding setup.exe) with this name, anywhere on the given drives or folders.
 function Find-InstallerFolder([string]$Name, [string[]]$Roots) {
     foreach ($root in @($Roots | Where-Object { $_ })) {
@@ -62,10 +92,7 @@ function Invoke-SetupStep($Step, [hashtable]$Context) {
             return New-StepResult $true 'Done'
         }
         'SyncTime' {
-            $svc = Get-Service -Name W32Time -ErrorAction Stop
-            if ($svc.StartType -eq 'Disabled') { Set-Service -Name W32Time -StartupType Manual -ErrorAction Stop }
-            if ($svc.Status -ne 'Running') { Start-Service -Name W32Time -ErrorAction Stop }
-            $code = Invoke-Program 'w32tm.exe' '/resync /force'
+            $code = Sync-WindowsTime
             if ($code -eq 0) { return New-StepResult $true 'Done' }
             return New-StepResult $false "w32tm exit code $code; check the network connection"
         }
@@ -77,24 +104,15 @@ function Invoke-SetupStep($Step, [hashtable]$Context) {
             return New-StepResult $true 'Restarting' $false $true
         }
         'LogMeIn' {
-            $msi = Join-Path $env:TEMP 'LogMeIn.msi'
-            try {
-                $curl = Invoke-Program 'curl.exe' ('-sS --fail -L https://secure.logmein.com/logmein.msi -o "{0}"' -f $msi)
-                if ($curl -ne 0) { return New-StepResult $false "Download failed (curl exit code $curl)" }
-                $code = Invoke-Program 'msiexec.exe' ('/i "{0}" /quiet DEPLOYID={1} INSTALLMETHOD=5 FQDNDESC=1' -f $msi, $Context.Sponsors[$Step.Target])
-                return Get-ExitResult $code
-            } finally {
-                Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
-            }
+            $codes = Install-LogMeIn $Context.Sponsors[$Step.Target]
+            if ($codes.Curl -ne 0) { return New-StepResult $false "Download failed (curl exit code $($codes.Curl))" }
+            return Get-ExitResult $codes.Msi
         }
         'ResolveMdm' {
             $ppkg = Find-ScriptsFile $script:MdmPackage
             if (-not $ppkg) { return New-StepResult $false 'Provisioning.ppkg not found in the Scripts folder' }
             Install-ProvisioningPackage -PackagePath $ppkg -QuietInstall -ErrorAction Stop | Out-Null
-            # Windows takes a minute or two to register the device after the package installs.
-            $deadline = (Get-Date).AddMinutes($script:MdmWaitMinutes)
-            while (-not (Test-ResolveMdmEnrolled) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
-            if (Test-ResolveMdmEnrolled) { return New-StepResult $true 'Done' }
+            if (Wait-ResolveMdmEnrolled $script:MdmWaitMinutes) { return New-StepResult $true 'Done' }
             return New-StepResult $false "Not enrolled yet after $script:MdmWaitMinutes minutes; check again later"
         }
         'Capture' {

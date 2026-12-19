@@ -56,6 +56,12 @@ function Show-Message([string]$text, [string]$icon, [string[]]$Secret) {
     [void][System.Windows.Forms.MessageBox]::Show($form, $text, $appTitle, 'OK', $icon)
 }
 
+# Yes/No question; $true when answered Yes. -DefaultNo makes No the default button.
+function Confirm-Message([string]$text, [string]$icon = 'Question', [switch]$DefaultNo) {
+    $default = if ($DefaultNo) { 'Button2' } else { 'Button1' }
+    return [System.Windows.Forms.MessageBox]::Show($form, $text, $appTitle, 'YesNo', $icon, $default) -eq [System.Windows.Forms.DialogResult]::Yes
+}
+
 # Starts a process and keeps the UI alive with an elapsed timer until it exits.
 function Invoke-WithProgress([string]$file, [string]$arguments, [string]$workDir, [string]$windowStyle, [string]$label) {
     $p = @{ FilePath = $file; PassThru = $true; WindowStyle = $windowStyle }
@@ -86,17 +92,9 @@ function Read-Text([string]$Prompt, [string]$Default) {
     $dlg.ShowInTaskbar   = $false
     $dlg.Font            = $script:UiFont
 
-    $lbl = New-Object System.Windows.Forms.Label
-    $lbl.Text     = $Prompt
-    $lbl.Location = New-Object System.Drawing.Point(12, 10)
-    $lbl.Size     = New-Object System.Drawing.Size(356, 36)
-    $dlg.Controls.Add($lbl)
-
-    $box = New-Object System.Windows.Forms.TextBox
-    $box.Text     = $Default
-    $box.Location = New-Object System.Drawing.Point(12, 50)
-    $box.Size     = New-Object System.Drawing.Size(356, 22)
-    $dlg.Controls.Add($box)
+    [void](New-Label $dlg $Prompt 12 10 '' 356 36)
+    $box = New-TextBox $dlg 12 50 356
+    $box.Text = $Default
 
     $ok = New-Object System.Windows.Forms.Button
     $ok.Text         = 'OK'
@@ -119,7 +117,6 @@ function Read-Text([string]$Prompt, [string]$Default) {
     $result = $dlg.ShowDialog($form)
     $text = $box.Text.Trim()
     $dlg.Dispose()
-    [void]$script:Roles.Remove($ok)
     if ($result -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
     return $text
 }

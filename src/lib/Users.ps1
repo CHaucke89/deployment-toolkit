@@ -1,4 +1,4 @@
-# Local Windows accounts: SSCT site users and the SharedAdmin account (ported from SetupTool.ps1).
+# Local Windows accounts: SSCT site users and the SharedAdmin account.
 # Accounts are only ever deleted by Remove-SiteUser, which the Users tab calls after an explicit confirmation.
 
 $script:SiteUserGroup       = 'SSCT'
@@ -9,7 +9,6 @@ function Test-ProtectedUser([string]$Name) {
     return ($script:ProtectedUsers -contains $Name) -or ($Name -eq $env:USERNAME)
 }
 
-# Local user accounts in the SSCT group.
 function Get-SiteUsers {
     if (-not (Get-LocalGroup -Name $script:SiteUserGroup -ErrorAction SilentlyContinue)) { return @() }
     return @(Get-LocalGroupMember -Group $script:SiteUserGroup -ErrorAction Stop |

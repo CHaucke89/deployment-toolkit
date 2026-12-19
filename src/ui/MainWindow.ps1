@@ -1,4 +1,4 @@
-# Main window: form, fonts, layout helpers and the hidden-strip TabControl that holds the pages (see src\Tabs).
+# Main window: form, fonts, layout helpers and the hidden-strip TabControl that holds the pages (see src\tabs).
 # ui\Shell.ps1 adds the header, sidebar and status bar once every tab exists.
 
 $form = New-Object System.Windows.Forms.Form
@@ -8,7 +8,6 @@ $form.StartPosition   = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox     = $false
 $form.KeyPreview      = $true
-# Use the exe's embedded icon (set by Build-Toolkit-Exe.ps1) for the window and taskbar.
 if ($isExe) { $form.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($procPath) }
 $form.Add_KeyDown({ param($sender, $e) if ($e.KeyCode -eq 'Escape') { $form.Close() } })
 
@@ -43,10 +42,18 @@ function New-Page([string]$Text, [int]$Icon) {
     return $p
 }
 
+# Shows the page named $Name; $false when there is none.
+function Select-Page([string]$Name) {
+    $page = @($tabs.TabPages | Where-Object { $_.Text -eq $Name })[0]
+    if ($page) { $tabs.SelectedTab = $page }
+    return [bool]$page
+}
+
 # Theme roles for controls that don't take the default colors (see Set-ControlTheme): Primary, Nav, Dim, Header,
 # AccentText, Accent, Line, Side, Surface, Status, Good, Bad, Warn, BadgeGood, BadgeBad, BadgeWarn.
 $script:Roles = New-Object 'System.Collections.Generic.Dictionary[object,string]'
 function Set-Role($Control, [string]$Role) {
+    if (-not $script:Roles.ContainsKey($Control)) { $Control.Add_Disposed({ [void]$script:Roles.Remove($this) }) }
     $script:Roles[$Control] = $Role
     if ($Role -like 'Badge*') { $Control.Font = $script:HeaderFont; $Control.Padding = New-Object System.Windows.Forms.Padding(4, 1, 4, 1) }
 }
@@ -65,11 +72,13 @@ function New-Panel($Parent, [string]$Role, [int]$X, [int]$Y, [int]$Width, [int]$
     return $p
 }
 
-function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role) {
+# A -Width gives a fixed-size label instead of one that grows with its text.
+function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role, [int]$Width, [int]$Height = 18, [switch]$Ellipsis) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text     = $Text
     $l.Location = New-Object System.Drawing.Point($X, $Y)
-    $l.AutoSize = $true
+    if ($Width) { $l.Size = New-Object System.Drawing.Size($Width, $Height) } else { $l.AutoSize = $true }
+    if ($Ellipsis) { $l.AutoEllipsis = $true }
     if ($Role) { Set-Role $l $Role }
     $Parent.Controls.Add($l)
     return $l
@@ -89,6 +98,24 @@ function New-Button($Parent, [string]$Text, [int]$X, [int]$Y, [int]$Width = 132,
 
 function Set-Mono($Control) { $Control.Font = $script:MonoFont }
 
+function New-ListBox($Parent, [int]$X, [int]$Y, [int]$Width, [int]$Height) {
+    $l = New-Object System.Windows.Forms.ListBox
+    $l.IntegralHeight = $false
+    $l.Location = New-Object System.Drawing.Point($X, $Y)
+    $l.Size     = New-Object System.Drawing.Size($Width, $Height)
+    $Parent.Controls.Add($l)
+    return $l
+}
+
+function New-ComboBox($Parent, [int]$X, [int]$Y, [int]$Width) {
+    $c = New-Object System.Windows.Forms.ComboBox
+    $c.DropDownStyle = 'DropDownList'
+    $c.Location = New-Object System.Drawing.Point($X, $Y)
+    $c.Size     = New-Object System.Drawing.Size($Width, 24)
+    $Parent.Controls.Add($c)
+    return $c
+}
+
 function New-TextBox($Parent, [int]$X, [int]$Y, [int]$Width, [switch]$Mono) {
     $t = New-Object System.Windows.Forms.TextBox
     $t.Location = New-Object System.Drawing.Point($X, $Y)
@@ -98,7 +125,7 @@ function New-TextBox($Parent, [int]$X, [int]$Y, [int]$Width, [switch]$Mono) {
     return $t
 }
 
-# Section on a page: a small uppercase heading with a rule, replacing the old group boxes. Content starts at y 26.
+# Section on a page: a small uppercase heading with a rule. Content starts at y 26.
 function New-Section($Page, [string]$Text, [int]$Y, [int]$Height, [int]$X = 20, [int]$Width = $script:PageWidth) {
     $p = New-Panel $Page '' $X $Y $Width $Height
     $h = New-Label $p $Text.ToUpper() 0 0 'Header'
@@ -108,17 +135,24 @@ function New-Section($Page, [string]$Text, [int]$Y, [int]$Height, [int]$X = 20, 
     return $p
 }
 
-# Details list under a section heading; $Columns holds (name, width) pairs.
-function New-ListView($Parent, [int]$Height, [object[]]$Columns) {
+# Details list, by default under a section heading; $Columns holds (name, width) pairs.
+function New-ListView($Parent, [int]$Height, [object[]]$Columns, [int]$X = 0, [int]$Y = 26, [int]$Width = $script:PageWidth) {
     $lv = New-Object System.Windows.Forms.ListView
     $lv.View          = 'Details'
     $lv.FullRowSelect = $true
     $lv.HeaderStyle   = 'Nonclickable'
-    $lv.Location      = New-Object System.Drawing.Point(0, 26)
-    $lv.Size          = New-Object System.Drawing.Size($script:PageWidth, $Height)
+    $lv.Location      = New-Object System.Drawing.Point($X, $Y)
+    $lv.Size          = New-Object System.Drawing.Size($Width, $Height)
     foreach ($c in $Columns) { [void]$lv.Columns.Add($c[0], $c[1]) }
     $Parent.Controls.Add($lv)
     return $lv
+}
+
+function Add-ListRow($ListView, [string[]]$Cells, $Tag) {
+    $item = New-Object System.Windows.Forms.ListViewItem($Cells[0])
+    foreach ($c in @($Cells | Select-Object -Skip 1)) { [void]$item.SubItems.Add($c) }
+    $item.Tag = $Tag
+    [void]$ListView.Items.Add($item)
 }
 
 # Pressing Enter in a text box clicks its action button (if enabled), without the error beep.
@@ -132,9 +166,9 @@ function Set-EnterButton($TextBox, $Button) {
     })
 }
 
-# Status text with a dot, in the theme's color for $State ('Good', 'Warn' or 'Bad'). No $State gives plain text.
+# Status text in the theme's color for $State: 'Good', 'Warn' or 'Bad' (with a dot), 'Dim', or none for plain text.
 function Set-StatusLabel($Label, [string]$Text, [string]$State) {
     Set-Role $Label $State
-    $Label.Text      = if ($State) { "$script:Dot  $Text" } else { $Text }
+    $Label.Text      = if ($State -in 'Good', 'Warn', 'Bad') { "$script:Dot  $Text" } else { $Text }
     $Label.ForeColor = if ($State) { $script:Theme[$State] } else { $script:Theme.Text }
 }

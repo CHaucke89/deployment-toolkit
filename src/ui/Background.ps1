@@ -55,6 +55,8 @@ function Start-BackgroundTask {
     return $task
 }
 
+function Test-TaskRunning($Task) { return [bool]($Task -and -not $Task.Done) }
+
 # Windows runs one installer at a time (msiexec fails with 1618 otherwise). Call before starting an install:
 # returns $false, after saying so, while an -Installer task is still running.
 function Test-InstallerFree {
@@ -108,9 +110,7 @@ $form.Add_FormClosing({
     param($sender, $e)
     $names = @($script:BackgroundTasks | Where-Object { $_.Name } | ForEach-Object { $_.Name })
     if ($names.Count -eq 0) { return }
-    $answer = [System.Windows.Forms.MessageBox]::Show($form,
-        "Still running: $($names -join ', ').`nClose the toolkit anyway? This stops it before it finishes.",
-        $appTitle, 'YesNo', 'Warning')
-    if ($answer -eq [System.Windows.Forms.DialogResult]::Yes) { Write-Log "Closed while running: $($names -join ', ')" 'WARN' }
-    else { $e.Cancel = $true }
+    if (Confirm-Message "Still running: $($names -join ', ').`nClose the toolkit anyway? This stops it before it finishes." 'Warning') {
+        Write-Log "Closed while running: $($names -join ', ')" 'WARN'
+    } else { $e.Cancel = $true }
 })

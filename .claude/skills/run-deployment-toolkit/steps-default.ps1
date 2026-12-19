@@ -257,7 +257,7 @@ $dlg.Close()
 Wait-UI 800
 Write-Host "editor close with changes: dialogs $before -> $script:dialogs, still visible $($dlg.Visible)"
 if ($script:dialogs -ne $before + 1 -or -not $dlg.Visible) { throw 'Closing the editor with unsaved changes should ask first' }
-Remove-ProfileEditor $dlg
+$dlg.Dispose()
 Write-Host "editor saved:`n$(Get-Content -Raw -LiteralPath $editorPath)"
 $script:SetupProfilePath = $editorPath
 Update-Setup
@@ -287,7 +287,7 @@ $chkDark.Checked = $true
 Wait-UI 500
 $dlg = Show-FilledEditor
 Save-DialogShot $dlg 'profile-editor-dark'
-Remove-ProfileEditor $dlg
+$dlg.Dispose()
 $chkDark.Checked = $false
 Wait-UI 500
 $watch.Stop()
