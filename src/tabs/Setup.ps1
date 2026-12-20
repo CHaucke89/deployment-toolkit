@@ -194,7 +194,7 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
     foreach ($b in $btnRunAll, $btnRunStep, $btnEditProfile) { $b.Enabled = $false }
     Write-Log "Setup: running $(($steps | ForEach-Object { "$($_.Step) $($_.Target)" }) -join '; ')" 'INFO' (Get-SetupSecrets)
     $script:setupRun = Start-BackgroundTask -Name 'Setup run' -Installer -ArgumentList $steps, $context `
-        -State @{ Current = -1; Results = @{}; Restart = $false; Reboot = $false; All = [bool]$All; Indexes = $Indexes; Shown = @{} } -Work {
+        -State @{ Current = -1; Results = @{}; Restart = $false; Reboot = $false; All = [bool]$All; Indexes = $Indexes; Shown = @{}; TrainerLogin = $null } -Work {
         param($State, $Steps, $Context)
         # Looking for USB drives takes a second or two, so it happens here instead of on the window's thread.
         $Context.InstallerRoots = @(@(Get-UsbDriveRoots) + @($scriptDir))
@@ -229,6 +229,7 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
             $text = "Setup stopped at $($step.Step) ($($step.Target)):`n$($s.Results[$failed[0]].Text)"
             $icon = 'Warning'
         } else { $text = "Setup finished: $($s.Results.Count) step(s) done."; $icon = 'Information' }
+        $text += Format-TrainerCopied $s.TrainerLogin
         Show-Message $text $icon (Get-SetupSecrets)
         if ($s.Restart -and (Confirm-Message "A restart is needed to finish. Restart now?`nThe toolkit opens again on this page.") -and
             (Restart-AndReopen 'Setup')) { return }
@@ -250,7 +251,12 @@ function Show-SetupRunProgress($Task) {
             if ($s.Shown[$i]) { continue }
             $s.Shown[$i] = $true
             Write-Log "Setup: $($step.Step) $($step.Target): $($r.Text)" $(if ($r.Ok) { 'INFO' } else { 'WARN' }) (Get-SetupSecrets)
-            $item.SubItems[1].Text = '{0}  -  {1}' -f $step.Target, $r.Text
+            $text = $r.Text
+            if ($step.Kind -eq 'Capture' -and $r.Ok) {
+                $s.TrainerLogin = Copy-TrainerLogin
+                if ($s.TrainerLogin) { $text += '; trainer login copied' }
+            }
+            $item.SubItems[1].Text = '{0}  -  {1}' -f $step.Target, $text
             $item.SubItems[2].Text = if ($r.Ok) { 'DONE' } else { 'FAILED' }
             $item.Tag = if ($r.Ok) { 'Good' } else { 'Bad' }
         } elseif ($i -eq $s.Current) {

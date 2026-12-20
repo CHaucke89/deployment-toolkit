@@ -203,7 +203,7 @@ Steps are listed in Run All order: computer name, Site Photographer password, ti
 - Computer name: `Rename-Computer`; the Computer page and header show the pending name.
 - Restart: restarts the computer at once. In a Run All, the toolkit reopens on the Setup page after sign-in and runs the steps after Restart by itself. It doesn't carry on if Windows still isn't using the new name.
 - LogMeIn: downloads and installs it for the sponsor, as on Remote Access. Resolve MDM: installs `Provisioning.ppkg` and waits up to 3 minutes for enrollment.
-- Capture: finds the named installer folder (holding `setup.exe`) on a USB drive or next to the toolkit and runs it with `-SilentArgs`.
+- Capture: finds the named installer folder (holding `setup.exe`) on a USB drive or next to the toolkit and runs it with `-SilentArgs`. When it succeeds, the trainer login (`<computer name>\trainer`) is copied to the clipboard, as on the Capture page.
 - Site user: created as on the Users page, with the temporary password `Example1`.
 - Scripts: installs from the Scripts folder if needed, then turns the task on or off.
 
@@ -231,7 +231,7 @@ When the run finishes it says how far it got. If a step needs a restart (a renam
 - Response code generator (replaces `ResponseCodeGenerator.exe`): type the 8-character request code into **Request code** and the **Response code** box fills in (this public copy uses a placeholder calculation). While the toolkit is open, it also answers Capture's requests on the `CapturePipe` named pipe and fills in the request code automatically; the label beside the boxes shows whether auto-fill is ready.
 - Installers that are already installed show in green (a legend under the list explains the colors). An installer is matched by its folder name against the folder each installed Capture was installed from (the `InstallSource` recorded in Programs and Features), so study builds of the same version are told apart. For an installed version with no recorded source, it falls back to matching the version: from the installer's folder name or path (for example `v3.6.0`), else from `setup.exe`'s product version, against `C:\Program Files (x86)\Example Imaging Inc\Capture v*`.
 - Asks first if a version of Capture is already installed.
-- Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
+- Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. After a successful install, the trainer login for Capture's first sign-in (`<computer name>\trainer`, using the computer's current name) is copied to the clipboard and the message says so. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
 
 ### Users Tab
 

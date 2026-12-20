@@ -155,6 +155,8 @@ for registering users.
 3. Click **Install Selected**. The installer runs silently in the background
    with a running timer, so you can keep using the other pages. The toolkit
    reports when it is done or if a restart is needed.
+4. When the install succeeds, the trainer login (`<computer name>\trainer`)
+   is copied to the clipboard. Paste it with **Ctrl+V** when Capture asks you to sign in. Run All on the Setup page does the same.
 
 **Request / Response Codes.** The toolkit calculates the response code from
 the request code exactly as ResponseCodeGenerator.exe does, so RCG is

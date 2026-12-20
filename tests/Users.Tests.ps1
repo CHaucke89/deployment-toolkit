@@ -16,3 +16,13 @@ Describe 'Test-ProtectedUser' {
         Test-ProtectedUser 'jdoe' | Should -BeFalse
     }
 }
+
+Describe 'Get-TrainerLogin' {
+    It 'prefixes the computer name' {
+        Get-TrainerLogin 'ABC123X045-1' | Should -Be 'ABC123X045-1\trainer'
+    }
+
+    It 'defaults to this computer' {
+        Get-TrainerLogin | Should -Be "$env:COMPUTERNAME\trainer"
+    }
+}

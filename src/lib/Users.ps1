@@ -20,6 +20,11 @@ function Get-SiteUsers {
         })
 }
 
+# Capture's first sign-in is the local trainer account, typed as <computer name>\trainer.
+function Get-TrainerLogin([string]$ComputerName = $env:COMPUTERNAME) {
+    return "$ComputerName\trainer"
+}
+
 function Set-UserPasswordExpired([string]$Name) {
     $usr = [ADSI]("WinNT://$env:COMPUTERNAME/$Name,user")
     $usr.PasswordExpired = 1

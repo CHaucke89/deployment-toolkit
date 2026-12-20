@@ -167,6 +167,24 @@ $tabs.Add_SelectedIndexChanged({
     if ($tabs.SelectedTab -eq $tabUsb -and -not $script:usbScanned -and -not $script:captureBusy) { Invoke-UsbScan }
 })
 
+# Copies the trainer login for Capture's first sign-in. Returns it, or $null when the clipboard is busy.
+function Copy-TrainerLogin {
+    $login = Get-TrainerLogin
+    try {
+        [System.Windows.Forms.Clipboard]::SetText($login)
+        Write-Log "Copied $login to the clipboard"
+        return $login
+    } catch {
+        Write-Log "Could not copy $login to the clipboard: $($_.Exception.Message)" 'WARN'
+        return $null
+    }
+}
+
+function Format-TrainerCopied([string]$Login) {
+    if (-not $Login) { return '' }
+    return "`n`n$Login is copied to the clipboard for signing in to Capture."
+}
+
 $btnUsb.Add_Click({
     $choice = $list.SelectedItem
     if ($null -eq $choice) { return }
@@ -210,12 +228,16 @@ $btnUsb.Add_Click({
         if (-not $r.Ok) {
             Set-StatusLabel $usbInfo "The installer for '$name' exited with code $code." 'Bad'
             Show-Message "The installer exited with code $code.`nIf nothing was installed, run setup.exe from $folder manually." 'Warning'
-        } elseif ($r.Restart) {
-            Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish." 'Warn'
-            Show-Message "Installation completed. A reboot is required to finish." 'Information'
+            return
+        }
+        $login = Copy-TrainerLogin
+        $copied = if ($login) { ' Trainer login copied.' } else { '' }
+        if ($r.Restart) {
+            Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish.$copied" 'Warn'
+            Show-Message "Installation completed. A reboot is required to finish.$(Format-TrainerCopied $login)" 'Information'
         } else {
-            Set-StatusLabel $usbInfo "Installed '$name'." 'Good'
-            Show-Message "Installation completed successfully." 'Information'
+            Set-StatusLabel $usbInfo "Installed '$name'.$copied" 'Good'
+            Show-Message "Installation completed successfully.$(Format-TrainerCopied $login)" 'Information'
         }
     })
 })
