@@ -4,9 +4,8 @@ $tabSetup = New-Page 'Setup' 0xE9D5
 
 $grpProfile = New-Section $tabSetup 'Site profile' 14 84
 
-$profileInfo     = New-Label $grpProfile '' 0 30 '' 308 -Ellipsis
+$profileInfo     = New-Label $grpProfile '' 0 21 '' 308 36 -Ellipsis
 $profileProblems = New-Label $grpProfile '' 0 60 '' $script:PageWidth -Ellipsis
-$profileTip = New-Object System.Windows.Forms.ToolTip
 
 $btnNewProfile  = New-Button $grpProfile 'New Profile' 318 24 96
 $btnEditProfile = New-Button $grpProfile 'Edit Profile' 420 24 96
@@ -88,7 +87,7 @@ function Update-Setup {
             Set-SetupProfileButtons $true
             $stepView.Items.Clear()
             Set-StatusLabel $profileProblems '' ''
-            $profileTip.SetToolTip($profileProblems, '')
+            $script:LabelTip.SetToolTip($profileProblems, '')
             $script:SetupSteps = @()
             if ($Task.Error) {
                 Set-StatusLabel $profileInfo "Could not read the site profile: $($Task.Error)" 'Bad'
@@ -106,9 +105,9 @@ function Update-Setup {
             $problems = @($parsed.Problems)
             if (-not $parsed.Profile) {
                 Set-StatusLabel $profileInfo "Can't use $($s.Path)" 'Bad'
-                $profileTip.SetToolTip($profileInfo, $s.Path)
+                $script:LabelTip.SetToolTip($profileInfo, $s.Path)
                 Set-StatusLabel $profileProblems $problems[0] 'Bad'
-                $profileTip.SetToolTip($profileProblems, $problems[0])
+                $script:LabelTip.SetToolTip($profileProblems, $problems[0])
                 Write-Log "Site profile $($s.Path) not used: $($problems[0])" 'WARN'
                 return
             }
@@ -116,11 +115,11 @@ function Update-Setup {
             $btnEditProfile.Enabled = $true
             $site = if ($parsed.Profile.Site) { "Site $($parsed.Profile.Site)" } else { 'Site profile' }
             Set-StatusLabel $profileInfo ('{0}    ({1})' -f $site, $s.Path) 'Good'
-            $profileTip.SetToolTip($profileInfo, $s.Path)
+            $script:LabelTip.SetToolTip($profileInfo, $s.Path)
             if ($problems.Count) {
                 $noun = if ($problems.Count -eq 1) { 'problem' } else { 'problems' }
                 Set-StatusLabel $profileProblems ('{0} {1} in the profile: {2}' -f $problems.Count, $noun, $problems[0]) 'Warn'
-                $profileTip.SetToolTip($profileProblems, ($problems -join "`n"))
+                $script:LabelTip.SetToolTip($profileProblems, ($problems -join "`n"))
                 Write-Log "Site profile $($s.Path): $($problems -join '; ')" 'WARN'
             }
             $script:SetupSteps = @(Get-SetupSteps $parsed.Profile $s.Facts)
@@ -230,7 +229,10 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
             $icon = 'Warning'
         } else { $text = "Setup finished: $($s.Results.Count) step(s) done."; $icon = 'Information' }
         $text += Format-TrainerCopied $s.TrainerLogin
-        Show-Message $text $icon (Get-SetupSecrets)
+        if ($s.TrainerLogin -and -not $failed.Count -and -not $Task.Error -and -not $s.Restart) {
+            Write-Log $text
+            if (Confirm-Message "$text`n`nOpen Capture and fill in the trainer login now?" 'Information') { Start-CaptureSignIn }
+        } else { Show-Message $text $icon (Get-SetupSecrets) }
         if ($s.Restart -and (Confirm-Message "A restart is needed to finish. Restart now?`nThe toolkit opens again on this page.") -and
             (Restart-AndReopen 'Setup')) { return }
         # After a failure the rows keep showing what happened; running again waits for Refresh to recheck them.

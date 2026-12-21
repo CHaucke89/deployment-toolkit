@@ -1,27 +1,27 @@
 $tabUsb = New-Page 'Capture' 0xE722
 
-$grpInstallers = New-Section $tabUsb 'Installers' 14 382
+$grpInstallers = New-Section $tabUsb 'Installers' 14 342
 
 $btnScan   = New-Button $grpInstallers 'Scan USB' 0 24 110
 $btnBrowse = New-Button $grpInstallers 'Browse...' 118 24 110
 
-$usbInfo = New-Label $grpInstallers 'Click Scan USB to look for setup.exe, or Browse... to pick it.' 240 30 '' 378 -Ellipsis
+$usbInfo = New-Label $grpInstallers 'Click Scan USB to look for setup.exe, or Browse... to pick it.' 240 21 '' 378 36 -Ellipsis
 
-$list = New-ListBox $grpInstallers 0 62 $script:PageWidth 278
+$list = New-ListBox $grpInstallers 0 62 $script:PageWidth 238
 $list.HorizontalScrollbar = $true
 $list.DisplayMember = 'Display'
 $list.DrawMode      = 'OwnerDrawFixed'
 $list.ItemHeight    = 22
 
-$legendInstalled = New-Label $grpInstallers '' 0 354
+$legendInstalled = New-Label $grpInstallers '' 0 314
 Set-StatusLabel $legendInstalled 'Installed on this computer' 'Good'
-[void](New-Label $grpInstallers "$script:Dot  Not installed" 200 354 'Dim')
+[void](New-Label $grpInstallers "$script:Dot  Not installed" 200 314 'Dim')
 
-$btnUsb = New-Button $grpInstallers 'Install Selected' 486 348 -Primary
+$btnUsb = New-Button $grpInstallers 'Install Selected' 486 308 -Primary
 $btnUsb.Enabled = $false
 
 # Response code generator (replaces ResponseCodeGenerator.exe).
-$grpResponse = New-Section $tabUsb 'Response code' 410 62
+$grpResponse = New-Section $tabUsb 'Response code' 370 62
 
 [void](New-Label $grpResponse 'Request code' 0 30 'Dim')
 $txtRequest = New-TextBox $grpResponse 90 27 90 -Mono
@@ -33,7 +33,12 @@ $txtResponse = New-TextBox $grpResponse 296 27 90 -Mono
 $txtResponse.ReadOnly = $true
 
 $lblAutoFill = New-Label $grpResponse '' 406 30 '' 212 -Ellipsis
-$autoFillTip = New-Object System.Windows.Forms.ToolTip
+
+# Copies the trainer login again, in case the copy after an install failed or was overwritten.
+$grpTrainer = New-Section $tabUsb 'Trainer login' 444 62
+$btnCopyTrainer = New-Button $grpTrainer 'Copy Trainer Login' 0 24 150
+$btnSignInTrainer = New-Button $grpTrainer 'Sign In as Trainer' 158 24 150
+$lblTrainer = New-Label $grpTrainer '' 320 21 '' 298 36 -Ellipsis
 
 $script:usbScanned = $false
 
@@ -180,6 +185,47 @@ function Copy-TrainerLogin {
     }
 }
 
+$btnCopyTrainer.Add_Click({
+    $login = Copy-TrainerLogin
+    if ($login) { Set-StatusLabel $lblTrainer "$login copied to the clipboard." 'Good' }
+    else { Set-StatusLabel $lblTrainer 'Could not copy to the clipboard. Try again.' 'Bad' }
+})
+
+# Opens Capture ($Version's install, else the newest) and fills in the trainer login (lib\CaptureSignIn.ps1).
+function Start-CaptureSignIn([string]$Version) {
+    if (Test-TaskRunning $script:signInTask) { return }
+    $install = Select-CaptureInstall @(Get-CaptureInstalls) $Version
+    if (-not $install) {
+        Set-StatusLabel $lblTrainer 'Capture is not installed.' 'Bad'
+        return
+    }
+    $login = Get-TrainerLogin
+    [void](Copy-TrainerLogin)
+    $btnSignInTrainer.Enabled = $false
+    Set-StatusLabel $lblTrainer "Opening $($install.Display)..." ''
+    Write-Log "Opening $($install.Exe) to sign in as $login"
+    $script:signInTask = Start-BackgroundTask -ArgumentList $install.Exe, $login `
+        -Functions 'Invoke-CaptureSignIn', 'Get-CaptureProcess', 'Find-AutomationElement' -Work {
+        param($State, $Exe, $Login)
+        Invoke-CaptureSignIn $Exe $Login $State
+    } -OnDone {
+        param($Task)
+        $btnSignInTrainer.Enabled = $true
+        $why = $Task.Error
+        if (-not $why) { $why = $Task.State.LastError }
+        if ($Task.State.Outcome -eq 'Filled') {
+            Set-StatusLabel $lblTrainer 'Trainer login filled in. Type the password in Capture.' 'Good'
+            Write-Log 'Filled in the trainer login in Capture'
+            return
+        }
+        if (-not $why) { $why = "Capture's sign-in page did not appear." }
+        Set-StatusLabel $lblTrainer 'Could not fill in the login. Paste it with Ctrl+V.' 'Warn'
+        Show-Message "Could not fill in the trainer login: $why`nIt is on the clipboard: paste it into Capture with Ctrl+V." 'Warning'
+    }
+}
+
+$btnSignInTrainer.Add_Click({ Start-CaptureSignIn })
+
 function Format-TrainerCopied([string]$Login) {
     if (-not $Login) { return '' }
     return "`n`n$Login is copied to the clipboard for signing in to Capture."
@@ -237,7 +283,10 @@ $btnUsb.Add_Click({
             Show-Message "Installation completed. A reboot is required to finish.$(Format-TrainerCopied $login)" 'Information'
         } else {
             Set-StatusLabel $usbInfo "Installed '$name'.$copied" 'Good'
-            Show-Message "Installation completed successfully.$(Format-TrainerCopied $login)" 'Information'
+            Write-Log "Installation completed successfully: $name"
+            if (Confirm-Message "Installation completed successfully.$(Format-TrainerCopied $login)`n`nOpen Capture and fill in the trainer login now?" 'Information') {
+                Start-CaptureSignIn (Get-InstallerVersion $folder)
+            }
         }
     })
 })
@@ -313,7 +362,7 @@ $rcgTimer.Add_Tick({
         $script:rcgShownState = $state
         if ($state -eq 'Listening') { Set-StatusLabel $lblAutoFill 'Auto-fill ready' 'Good' }
         else                        { Set-StatusLabel $lblAutoFill $state 'Warn' }
-        $autoFillTip.SetToolTip($lblAutoFill, $state)
+        $script:LabelTip.SetToolTip($lblAutoFill, $state)
     }
     if ($script:rcgShared.Seq -ne $script:rcgSeenSeq) {
         $script:rcgSeenSeq = $script:rcgShared.Seq

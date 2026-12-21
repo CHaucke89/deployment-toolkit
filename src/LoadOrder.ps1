@@ -7,6 +7,7 @@
     'lib\Sponsors.ps1'
     'lib\Usb.ps1'
     'lib\CaptureCleanup.ps1'
+    'lib\CaptureSignIn.ps1'
     'lib\Users.ps1'
     'lib\Status.ps1'
     'lib\Preflight.ps1'

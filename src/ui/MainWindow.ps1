@@ -73,12 +73,39 @@ function New-Panel($Parent, [string]$Role, [int]$X, [int]$Y, [int]$Width, [int]$
 }
 
 # A -Width gives a fixed-size label instead of one that grows with its text.
+# Hovering a label that cuts its text off shows the whole text. Pages may set their own text on it too.
+$script:LabelTip = New-Object System.Windows.Forms.ToolTip
+
+function Update-LabelTip($Label) {
+    $fit = New-Object System.Drawing.Size($Label.Width, [int]::MaxValue)
+    $size = [System.Windows.Forms.TextRenderer]::MeasureText($Label.Text, $Label.Font, $fit, 'WordBreak')
+    $cut = ($size.Width -gt $Label.Width) -or ($size.Height -gt $Label.Height)
+    $script:LabelTip.SetToolTip($Label, $(if ($cut) { $Label.Text } else { '' }))
+}
+
+# Status labels taller than one line keep Set-StatusLabel's dot in a column of its own, so wrapped text lines up under itself.
+$script:StatusDots = New-Object 'System.Collections.Generic.Dictionary[object,object]'
+
+# A label taller than one line wraps its text and centers it vertically, to sit beside a button.
 function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role, [int]$Width, [int]$Height = 18, [switch]$Ellipsis) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text     = $Text
     $l.Location = New-Object System.Drawing.Point($X, $Y)
     if ($Width) { $l.Size = New-Object System.Drawing.Size($Width, $Height) } else { $l.AutoSize = $true }
-    if ($Ellipsis) { $l.AutoEllipsis = $true }
+    if ($Height -gt 18) {
+        $l.TextAlign = 'MiddleLeft'
+        $indent = [System.Windows.Forms.TextRenderer]::MeasureText("$script:Dot ", $script:UiFont).Width
+        $dot = New-Object System.Windows.Forms.Label
+        $dot.Location = $l.Location
+        $dot.Size     = New-Object System.Drawing.Size($indent, $Height)
+        $Parent.Controls.Add($dot)
+        $dot.Visible  = $false
+        $script:StatusDots[$l] = $dot
+    }
+    if ($Ellipsis) {
+        $l.AutoEllipsis = $true
+        $l.Add_TextChanged({ Update-LabelTip $this })
+    }
     if ($Role) { Set-Role $l $Role }
     $Parent.Controls.Add($l)
     return $l
@@ -168,7 +195,26 @@ function Set-EnterButton($TextBox, $Button) {
 
 # Status text in the theme's color for $State: 'Good', 'Warn' or 'Bad' (with a dot), 'Dim', or none for plain text.
 function Set-StatusLabel($Label, [string]$Text, [string]$State) {
+    $hasDot = $State -in 'Good', 'Warn', 'Bad'
+    $color = if ($State) { $script:Theme[$State] } else { $script:Theme.Text }
     Set-Role $Label $State
-    $Label.Text      = if ($State -in 'Good', 'Warn', 'Bad') { "$script:Dot  $Text" } else { $Text }
-    $Label.ForeColor = if ($State) { $script:Theme[$State] } else { $script:Theme.Text }
+    $dot = $null
+    if ($script:StatusDots.TryGetValue($Label, [ref]$dot)) {
+        # Without a dot the text takes the dot's column too.
+        $right = $Label.Right
+        $Label.Left  = if ($hasDot) { $dot.Right } else { $dot.Left }
+        $Label.Width = $right - $Label.Left
+        $Label.Text = $Text
+        Set-Role $dot $State
+        $dot.Text = $script:Dot
+        $dot.Visible = $hasDot
+        $dot.ForeColor = $color
+        # Level with the first line of the vertically centered text.
+        $fit = New-Object System.Drawing.Size($Label.Width, [int]::MaxValue)
+        $h = [System.Windows.Forms.TextRenderer]::MeasureText($Text, $Label.Font, $fit, 'WordBreak').Height
+        $dot.Padding = New-Object System.Windows.Forms.Padding(0, [math]::Max(0, [int](($Label.Height - $h) / 2)), 0, 0)
+    } else {
+        $Label.Text = if ($hasDot) { "$script:Dot  $Text" } else { $Text }
+    }
+    $Label.ForeColor = $color
 }

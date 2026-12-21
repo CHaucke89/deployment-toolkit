@@ -1,0 +1,36 @@
+BeforeAll {
+    . (Join-Path $PSScriptRoot '../src/lib/CaptureSignIn.ps1')
+    function New-Install([string]$Name) { [pscustomobject]@{ Name = $Name; Exe = "C:\$Name\Capture.exe" } }
+}
+
+Describe 'Select-CaptureInstall' {
+    BeforeAll {
+        $installs = @(New-Install 'Capture v6.1.0'; New-Install 'Capture v6.10.2'; New-Install 'Capture v6.9.0')
+    }
+
+    It 'picks the version asked for' {
+        (Select-CaptureInstall $installs 'v6.9.0').Name | Should -Be 'Capture v6.9.0'
+    }
+
+    It 'picks the newest by version number, not by name' {
+        (Select-CaptureInstall $installs).Name | Should -Be 'Capture v6.10.2'
+    }
+
+    It 'falls back to the newest when the version is not installed' {
+        (Select-CaptureInstall $installs 'v5.0.0').Name | Should -Be 'Capture v6.10.2'
+    }
+
+    It 'returns nothing when Capture is not installed' {
+        Select-CaptureInstall @() 'v6.1.0' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-CaptureVersionNumber' {
+    It 'reads <Name>' -ForEach @(
+        @{ Name = 'Capture v6.1.0'; Expected = '6.1.0' }
+        @{ Name = 'Capture v6.1.0.0'; Expected = '6.1.0.0' }
+        @{ Name = 'Capture'; Expected = '0.0' }
+    ) {
+        Get-CaptureVersionNumber $Name | Should -Be ([version]$Expected)
+    }
+}

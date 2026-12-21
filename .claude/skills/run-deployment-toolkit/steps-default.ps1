@@ -157,6 +157,13 @@ Wait-Tasks 30
 Write-Host "capture install done: idle while busy $idle, dialogs $before -> $script:dialogs, text '$($usbInfo.Text)'"
 if ($idle -or $script:dialogs -ne $before + 2 -or -not $btnScan.Enabled -or -not $btnUsb.Enabled -or $usbInfo.Text -notmatch 'Restart to finish') { throw 'Capture install guard or result is wrong' }
 Save-Shot 'capture-installed'
+# A wrapped status line keeps its dot in its own column.
+Set-StatusLabel $lblTrainer 'Trainer login filled in. Type the password in Capture.' 'Good'
+$dot = $script:StatusDots[$lblTrainer]
+Wait-UI
+Write-Host "trainer status: dot visible $($dot.Visible) at $($dot.Left), text at $($lblTrainer.Left)"
+if (-not $dot.Visible -or $lblTrainer.Left -lt $dot.Right -or $lblTrainer.Text -match $script:Dot) { throw 'Expected the dot in its own column' }
+Save-Shot 'trainer-status-wrapped'
 Invoke-UsbScan
 Write-Host "after rescan: text '$($usbInfo.Text)', color $($usbInfo.ForeColor.Name), role '$(Get-Role $usbInfo)'"
 if ($usbInfo.ForeColor -ne $script:Theme.Text -or (Get-Role $usbInfo)) { throw 'A new scan should reset the install result color' }

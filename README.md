@@ -26,7 +26,7 @@ This is a public, generic copy of a private repository. Company and product name
 - `Install-Toolkit.ps1`: Entry point (startup, elevation, loads `src\`).
 - `src\LoadOrder.ps1`: Ordered list of source files to load (also used by the build).
 - `Profile-Editor.ps1` and `src\ProfileEditorLoadOrder.ps1`: The standalone site profile editor (`DeployToolkit-ProfileEditor.exe`), built from the same `src\` files as the Setup page's editor.
-- `src\lib\`: UI-free helpers (validation, sponsor CSV, USB discovery, Capture cleanup, local users, status and pre-flight checks, site profiles and the Setup run, restart/reopen, update check, logging).
+- `src\lib\`: UI-free helpers (validation, sponsor CSV, USB discovery, Capture cleanup and sign-in, local users, status and pre-flight checks, site profiles and the Setup run, restart/reopen, update check, logging).
 - `src\ui\`: Main window and layout helpers, sidebar/header/status bar (`Shell.ps1`), shared progress/message helpers, background tasks, the light/dark theme and the site profile editor.
 - `src\tabs\`: One file per page (Setup, Computer, Remote Access, Capture, Users, Cleanup Tool, Summary, Scripts).
 - `tests\`: Pester 5 tests for the `src\lib\` helpers (run in CI by `screenshots.yml`).
@@ -209,6 +209,8 @@ Steps are listed in Run All order: computer name, Site Photographer password, ti
 
 When the run finishes it says how far it got. If a step needs a restart (a rename run on its own, or an installer exit code 1641 or 3010), it offers to restart and reopens the toolkit on the Setup page.
 
+If a Capture step succeeded and no restart is needed, the finish message also offers to open Capture and fill in the trainer login (see **Sign In as Trainer** below).
+
 ### Computer Tab
 
 - Computer name: shows the current name, validates the new one (1-15 letters, digits or hyphens; no leading/trailing hyphen; not only digits), renames via `Rename-Computer` as soon as you click, then offers to restart.
@@ -231,7 +233,8 @@ When the run finishes it says how far it got. If a step needs a restart (a renam
 - Response code generator (replaces `ResponseCodeGenerator.exe`): type the 8-character request code into **Request code** and the **Response code** box fills in (this public copy uses a placeholder calculation). While the toolkit is open, it also answers Capture's requests on the `CapturePipe` named pipe and fills in the request code automatically; the label beside the boxes shows whether auto-fill is ready.
 - Installers that are already installed show in green (a legend under the list explains the colors). An installer is matched by its folder name against the folder each installed Capture was installed from (the `InstallSource` recorded in Programs and Features), so study builds of the same version are told apart. For an installed version with no recorded source, it falls back to matching the version: from the installer's folder name or path (for example `v3.6.0`), else from `setup.exe`'s product version, against `C:\Program Files (x86)\Example Imaging Inc\Capture v*`.
 - Asks first if a version of Capture is already installed.
-- Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. After a successful install, the trainer login for Capture's first sign-in (`<computer name>\trainer`, using the computer's current name) is copied to the clipboard and the message says so. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
+- **Sign In as Trainer** opens Capture (the version just installed, else the newest; an open one is reused) and, with UI Automation, presses its **setup** button (`btnSetup`), types the trainer login into the username box (`txtUser`) and puts the cursor in the password box (`pwdPassword`). It never fills in the password. It waits up to 90 seconds in the background; if the sign-in page doesn't appear, it says so and the login stays on the clipboard for Ctrl+V. Capture is started from the toolkit, so it runs as administrator, as it does from the Cleanup Tool.
+- Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. After a successful install, the trainer login for Capture's first sign-in (`<computer name>\trainer`, using the computer's current name) is copied to the clipboard and the message says so. **Copy Trainer Login**, under the response code, copies it again in case that copy failed or was overwritten. When no restart is needed, the success message also offers to open Capture and fill in the login. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
 
 ### Users Tab
 
