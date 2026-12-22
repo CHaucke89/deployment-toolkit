@@ -38,7 +38,14 @@ $setupWork = {
     # A drive letter can change across a restart, so a profile that is gone is looked for again.
     $path = $Chosen
     if ($path -and -not (Test-Path -LiteralPath $path)) { $path = $null }
-    if (-not $path) { $path = Find-SiteProfile $ToolkitDir @(Get-UsbDriveRoots) }
+    # The name after a pending rename, so the same file is found again after the restart.
+    $pendingName = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName').ComputerName
+    $State.Found = 0
+    if (-not $path) {
+        $found = @(Find-SiteProfile $ToolkitDir @(Get-UsbDriveRoots) $pendingName)
+        $State.Found = $found.Count
+        if ($found.Count -eq 1) { $path = $found[0] }
+    }
     $State.Path = $path
     if ($path) { $State.Json = [System.IO.File]::ReadAllText($path) }
     $State.Serial = (Get-MachineInfo).ServiceTag
@@ -49,7 +56,7 @@ $setupWork = {
         Photographer   = Get-PhotographerPassword
         TimeZone       = (Get-TimeZone).Id
         # The name after the next restart, so a rename still waiting for one counts as done.
-        ComputerName   = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName').ComputerName
+        ComputerName   = $pendingName
         RunningName    = $env:COMPUTERNAME
         LogMeIn        = Test-LogMeInInstalled
         ResolveMdm     = Test-ResolveMdmEnrolled
@@ -77,7 +84,7 @@ function Update-Setup {
     $stepView.Items.Clear()
     Add-StepRow 'Checking...' 'Looking for a site profile...' '' ''
     $script:setupTask = Start-BackgroundTask -Work $setupWork -ArgumentList $script:SetupProfilePath, $scriptDir `
-        -Functions 'Find-SiteProfile', 'Get-UsbDriveRoots', 'Get-MachineInfo', 'Get-HelperTaskStates', 'Test-LogMeInInstalled',
+        -Functions 'Find-SiteProfile', 'Split-StudyComputerName', 'Get-UsbDriveRoots', 'Get-MachineInfo', 'Get-HelperTaskStates', 'Test-LogMeInInstalled',
             'Get-UninstallEntries', 'Test-ResolveMdmEnrolled', 'Get-CaptureUninstallEntries', 'Get-CaptureSourceFolders', 'Get-PhotographerPassword' `
         -Variables 'HelperScripts', 'SiteProfileName', 'PhotographerPassFile' -OnDone {
             param($Task)
@@ -95,8 +102,13 @@ function Update-Setup {
                 return
             }
             $s = $Task.State
+            if (-not $s.Path -and $s.Found -gt 1) {
+                Set-StatusLabel $profileInfo "$($s.Found) site profiles next to the toolkit or on a USB drive." 'Warn'
+                Add-StepRow 'Several profiles' 'Click Load Profile... to pick this computer''s.' '' ''
+                return
+            }
             if (-not $s.Path) {
-                Set-StatusLabel $profileInfo "No $script:SiteProfileName next to the toolkit or on a USB drive." ''
+                Set-StatusLabel $profileInfo 'No site profile next to the toolkit or on a USB drive.' ''
                 Add-StepRow 'No profile' 'Click Load Profile... to pick one.' '' ''
                 return
             }

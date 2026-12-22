@@ -93,7 +93,7 @@ function Initialize-ListViewTheme($ListView) {
     if ($ListView.OwnerDraw) { return }
     # A blank image list sets the row height.
     $rows = New-Object System.Windows.Forms.ImageList
-    $rows.ImageSize = New-Object System.Drawing.Size(1, 20)
+    $rows.ImageSize = New-Object System.Drawing.Size(1, (Get-Scaled 20))
     $ListView.SmallImageList = $rows
     $ListView.OwnerDraw = $true
     # The header past the last column can't be owner-drawn, so the last column fills it.
@@ -106,7 +106,7 @@ function Initialize-ListViewTheme($ListView) {
         $line = New-Object System.Drawing.Pen($t.Line)
         $e.Graphics.FillRectangle($back, $e.Bounds)
         $e.Graphics.DrawLine($line, $e.Bounds.Left, $e.Bounds.Bottom - 1, $e.Bounds.Right, $e.Bounds.Bottom - 1)
-        $text = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), $e.Bounds.Y, ($e.Bounds.Width - 10), $e.Bounds.Height)
+        $text = New-Object System.Drawing.Rectangle(($e.Bounds.X + (Get-Scaled 8)), $e.Bounds.Y, ($e.Bounds.Width - (Get-Scaled 10)), $e.Bounds.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text.ToUpper(), $script:HeaderFont, $text, $t.Dim, $script:CellFlags)
         $back.Dispose(); $line.Dispose()
     })
@@ -122,13 +122,14 @@ function Initialize-ListViewTheme($ListView) {
         $state = [string]$e.Item.Tag
         $statusList = (Get-Role $sender) -eq 'Status'
         $font = if ($e.ColumnIndex -eq 1 -and $statusList) { $script:MonoFont } else { $sender.Font }
-        $textX = $b.X + 8
+        $textX = $b.X + (Get-Scaled 8)
         if ($statusList -and $e.ColumnIndex -eq 0) {
-            $textX = $b.X + 22
+            $textX = $b.X + (Get-Scaled 22)
             if ($state) {
                 $g.SmoothingMode = 'AntiAlias'
                 $dot = New-Brush $t[$state]
-                $g.FillEllipse($dot, ($b.X + 8), ($b.Y + [int](($b.Height - 8) / 2)), 8, 8)
+                $d = Get-Scaled 8
+                $g.FillEllipse($dot, ($b.X + $d), ($b.Y + [int](($b.Height - $d) / 2)), $d, $d)
                 $dot.Dispose()
                 $g.SmoothingMode = 'Default'
             }
@@ -137,14 +138,15 @@ function Initialize-ListViewTheme($ListView) {
             if ($state) {
                 $label = $e.SubItem.Text
                 $size = [System.Windows.Forms.TextRenderer]::MeasureText($label, $script:HeaderFont)
-                $badge = New-Object System.Drawing.Rectangle(($b.X + 8), ($b.Y + [int](($b.Height - 16) / 2)), ($size.Width + 4), 16)
+                $h = Get-Scaled 16
+                $badge = New-Object System.Drawing.Rectangle(($b.X + (Get-Scaled 8)), ($b.Y + [int](($b.Height - $h) / 2)), ($size.Width + (Get-Scaled 4)), $h)
                 $fill = New-Brush $t["${state}Back"]
                 $g.FillRectangle($fill, $badge)
                 $fill.Dispose()
                 [System.Windows.Forms.TextRenderer]::DrawText($g, $label, $script:HeaderFont, $badge, $t[$state], $script:CenterFlags)
             }
         } else {
-            $rect = New-Object System.Drawing.Rectangle($textX, $b.Y, ($b.Right - $textX - 2), $b.Height)
+            $rect = New-Object System.Drawing.Rectangle($textX, $b.Y, ($b.Right - $textX - (Get-Scaled 2)), $b.Height)
             [System.Windows.Forms.TextRenderer]::DrawText($g, $e.SubItem.Text, $font, $rect, $t.Text, $script:CellFlags)
         }
         $line = New-Object System.Drawing.Pen($t.Line)
@@ -157,7 +159,7 @@ function Initialize-ListViewTheme($ListView) {
 function Initialize-ComboTheme($Combo) {
     if ($Combo.DrawMode -ne 'Normal') { return }
     $Combo.DrawMode = 'OwnerDrawFixed'
-    $Combo.ItemHeight = 18
+    $Combo.ItemHeight = Get-Scaled 18
     $Combo.Add_DrawItem({
         param($sender, $e)
         $t = $script:Theme
@@ -169,7 +171,7 @@ function Initialize-ComboTheme($Combo) {
         $back.Dispose()
         if ($e.Index -lt 0) { return }
         $fore = if ($hot) { $t.AccentText } elseif ($sender.Enabled) { $t.Text } else { $t.Dim }
-        $r = New-Object System.Drawing.Rectangle(($e.Bounds.X + 3), $e.Bounds.Y, ($e.Bounds.Width - 3), $e.Bounds.Height)
+        $r = New-Object System.Drawing.Rectangle(($e.Bounds.X + (Get-Scaled 3)), $e.Bounds.Y, ($e.Bounds.Width - (Get-Scaled 3)), $e.Bounds.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $sender.GetItemText($sender.Items[$e.Index]), $sender.Font, $r, $fore, $script:CellFlags)
     })
 }
@@ -284,7 +286,7 @@ function Set-Theme([string]$Name, [bool]$Save = $true) {
 function New-ThemeToggle($Parent, [int]$X, [int]$Y, [string]$Role) {
     $c = New-Object System.Windows.Forms.CheckBox
     $c.Text     = 'Dark theme'
-    $c.Location = New-Object System.Drawing.Point($X, $Y)
+    $c.Location = New-Point $X $Y
     $c.AutoSize = $true
     $c.Checked  = $script:Theme.Dark
     $c.TabStop  = $false

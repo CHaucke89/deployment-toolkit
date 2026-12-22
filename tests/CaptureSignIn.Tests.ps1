@@ -34,3 +34,14 @@ Describe 'Get-CaptureVersionNumber' {
         Get-CaptureVersionNumber $Name | Should -Be ([version]$Expected)
     }
 }
+
+Describe 'New-CaptureSignInScript' {
+    It 'is a script that defines the sign-in and calls it with quoted values' {
+        $text = New-CaptureSignInScript "C:\O'Brien\Capture.exe" 'PC-1\trainer'
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        $errors | Should -BeNullOrEmpty
+        $text | Should -Match 'function Invoke-CaptureSignIn \{'
+        $text | Should -Match ([regex]::Escape("Invoke-CaptureSignIn 'C:\O''Brien\Capture.exe' 'PC-1\trainer' `$s"))
+    }
+}

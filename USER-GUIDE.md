@@ -13,7 +13,7 @@ Have these ready:
   needed if the required sponsor is not listed in the embedded sponsor list).
 - (Optional) The `Scripts` folder next to `DeployToolkit.exe` if not already present
   (should not be necessary on a newly imaged laptop; it will be found automatically).
-- The site's `site-profile.json`, on the USB drive or next to `DeployToolkit.exe`, if
+- The laptop's site profile (for example `ABC123X045-1.json`), on the USB drive or next to `DeployToolkit.exe`, if
   you want the **Setup** page to do the work (see [Setup](#setup)).
 - A network connection (LogMeIn is downloaded during install).
 
@@ -52,9 +52,10 @@ profile, and can do it all for you.
 
 ![Setup page during Run All, installing Capture](images/01-setup.png)
 
-- Put the site's `site-profile.json` next to `DeployToolkit.exe` or on the USB drive
-  (in the drive's top folder). The toolkit finds it on its own; to use
-  another one, click **Load Profile...**.
+- Put the laptop's profile (for example `ABC123X045-1.json`) next to
+  `DeployToolkit.exe` or on the USB drive (in the drive's top folder). The toolkit
+  finds it on its own when it is the only one there; with several, click
+  **Load Profile...** and pick this laptop's.
 - To make a profile, click **New Profile**; to change the one in use, click
   **Edit Profile**. Fill in the form: the computer name is built from the
   study billing code, site number and laptop number (for example
@@ -62,8 +63,9 @@ profile, and can do it all for you.
   the Site Photographer password (letters only, stored in plain text in
   the profile), and time zone, sponsor and scripts are picked from lists.
   **Scan USB** lists the installers on the drive; tick the ones the site
-  needs. Click **Save...** and save it to the USB drive's top folder as
-  `site-profile.json`.
+  needs. Click **Save...** and save it to the USB drive's top folder. It is
+  named after the computer (for example `ABC123X045-1.json`), so each
+  laptop's profile can sit on the same drive.
 - To make profiles without the toolkit, for example at your desk, use
   `DeployToolkit-ProfileEditor.exe`. It is the same form, needs no administrator
   rights, and has **New** and **Open...** buttons for working on several
@@ -251,6 +253,6 @@ so and **Install** is greyed out.
 | Capture install reports an error code | Run that installer's `setup.exe` from the USB drive by hand. |
 | Request code does not fill in | Type the request code from Capture into the **Request code** box. |
 | Summary shows a Site ID as "Not set" | Use **Set Site IDs** on the Cleanup Tool page. |
-| Setup says no `site-profile.json` was found | Put it in the USB drive's top folder or next to `DeployToolkit.exe` and click **Refresh**, or click **Load Profile...** and pick it. |
+| Setup says no site profile was found | Put it in the USB drive's top folder or next to `DeployToolkit.exe` and click **Refresh**, or click **Load Profile...** and pick it. |
 | A Setup step shows **FAILED** | Read the reason in the row, fix it (or do it on the step's page), click **Refresh**, then **Run All** again. |
 | Setup did not carry on after the restart | Sign in with the same account that started Run All. If the toolkit says Windows is not using the new name yet, restart again, then click **Run All**. |

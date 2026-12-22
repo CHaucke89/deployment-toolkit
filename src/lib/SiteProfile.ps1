@@ -1,14 +1,30 @@
-# Site profile: a site-profile.json with the settings every computer at a site shares. Requires Validation.ps1.
+# Site profile: a <computer name>.json (or older site-profile.json) with the settings for one computer. Requires Validation.ps1.
 
 $script:SiteProfileName = 'site-profile.json'
 
-# site-profile.json next to the toolkit wins over one in the root of a USB drive.
-function Find-SiteProfile([string]$ToolkitDir, [string[]]$UsbRoots) {
-    foreach ($dir in @(@($ToolkitDir) + @($UsbRoots) | Where-Object { $_ })) {
-        $path = Join-Path $dir $script:SiteProfileName
-        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+# A profile is saved as its computer name, so each laptop's file is unique. site-profile.json when it has no plain name.
+function Get-SiteProfileFileName([string]$ComputerName) {
+    $name = ([string]$ComputerName).Trim().ToUpper()
+    if ($name -and (Test-ComputerName $name)) { return "$name.json" }
+    return $script:SiteProfileName
+}
+
+# The profile for this computer: <ComputerName>.json, then site-profile.json, the toolkit folder before USB drives.
+# Otherwise every <code>X<site>-<laptop>.json found, so the caller can use the only one or ask which.
+function Find-SiteProfile([string]$ToolkitDir, [string[]]$UsbRoots, [string]$ComputerName) {
+    $dirs = @(@($ToolkitDir) + @($UsbRoots) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
+    $names = @($script:SiteProfileName)
+    if ($ComputerName) { $names = @("$ComputerName.json") + $names }
+    foreach ($name in $names) {
+        foreach ($dir in $dirs) {
+            $path = Join-Path $dir $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+        }
     }
-    return $null
+    return @(foreach ($dir in $dirs) {
+        Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+            Where-Object { Split-StudyComputerName $_.BaseName } | ForEach-Object { $_.FullName }
+    })
 }
 
 # {Serial} becomes the service tag's letters and digits, shortened from the left so the name fits in 15 characters.
@@ -109,7 +125,7 @@ function Read-SiteProfileFields([string]$Path) {
     try { return Get-SiteProfileFields ([System.IO.File]::ReadAllText($Path)) } catch { return $null }
 }
 
-# The profile editor's fields as site-profile.json text, leaving out empty ones.
+# The profile editor's fields as profile JSON text, leaving out empty ones.
 function ConvertTo-SiteProfileJson($Fields) {
     $out = [ordered]@{}
     foreach ($name in 'Site', 'ComputerName', 'PhotographerPassword', 'TimeZone', 'Sponsor') {

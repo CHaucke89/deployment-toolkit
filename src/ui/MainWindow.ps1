@@ -1,9 +1,35 @@
 # Main window: form, fonts, layout helpers and the hidden-strip TabControl that holds the pages (see src\tabs).
 # ui\Shell.ps1 adds the header, sidebar and status bar once every tab exists.
 
+# The window draws at the screen's real resolution (DPI aware) instead of being stretched from 96 DPI by Windows.
+# Layout numbers in the code are 100% (96 DPI) pixels: the helpers below turn them into screen pixels, and code
+# that sets sizes or positions itself uses Get-Scaled. Sizes read back from controls are already screen pixels.
+$script:ScreenScale = 1.0
+try {
+    if (-not ('CdtDpi' -as [type])) {
+        Add-Type -Namespace '' -Name CdtDpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+    }
+    [void][CdtDpi]::SetProcessDPIAware()
+    $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+    $script:ScreenScale = $g.DpiX / 96
+    $g.Dispose()
+} catch { }
+$script:UiScale = $script:ScreenScale
+# DEPLOYTOOLKIT_UI_SCALE lays the window out as if at that scale, fonts included, so CI at 100% can check 150%.
+if ($env:DEPLOYTOOLKIT_UI_SCALE) { $script:UiScale = [double]$env:DEPLOYTOOLKIT_UI_SCALE }
+$script:FontScale = $script:UiScale / $script:ScreenScale
+
+function Get-Scaled([double]$Px) { return [int][math]::Round($Px * $script:UiScale) }
+function Get-Unscaled([double]$Px) { return [int][math]::Round($Px / $script:UiScale) }
+function New-Point([double]$X, [double]$Y) { return New-Object System.Drawing.Point((Get-Scaled $X), (Get-Scaled $Y)) }
+function New-Size([double]$Width, [double]$Height) { return New-Object System.Drawing.Size((Get-Scaled $Width), (Get-Scaled $Height)) }
+function New-UiFont([string]$Name, [double]$Size, [System.Drawing.FontStyle]$Style = 'Regular') {
+    return New-Object System.Drawing.Font($Name, [single]($Size * $script:FontScale), $Style)
+}
+
 $form = New-Object System.Windows.Forms.Form
 $form.Text            = $appTitle
-$form.ClientSize      = New-Object System.Drawing.Size(840, 600)
+$form.ClientSize      = New-Size 840 600
 $form.StartPosition   = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox     = $false
@@ -11,18 +37,20 @@ $form.KeyPreview      = $true
 if ($isExe) { $form.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($procPath) }
 $form.Add_KeyDown({ param($sender, $e) if ($e.KeyCode -eq 'Escape') { $form.Close() } })
 
-$script:UiFont     = New-Object System.Drawing.Font('Segoe UI', 9)
-$script:BoldFont   = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
-$script:HeaderFont = New-Object System.Drawing.Font('Segoe UI', 7.5, [System.Drawing.FontStyle]::Bold)
-$script:MonoFont   = New-Object System.Drawing.Font('Consolas', 9.75)
+$script:UiFont     = New-UiFont 'Segoe UI' 9
+$script:BoldFont   = New-UiFont 'Segoe UI Semibold' 9
+$script:HeaderFont = New-UiFont 'Segoe UI' 7.5 'Bold'
+$script:MonoFont   = New-UiFont 'Consolas' 9.75
 $form.Font = $script:UiFont
 
 # Shell.ps1 frames the pages with a header, sidebar and status bar (each with a 1 px rule); pages fill the rest.
 $script:SideWidth    = 180
 $script:HeaderHeight = 46
 $script:StatusHeight = 25
-$script:PageSize = New-Object System.Drawing.Size(($form.ClientSize.Width - $script:SideWidth - 1),
-    ($form.ClientSize.Height - $script:HeaderHeight - $script:StatusHeight - 2))
+# All of these are 100% pixels, like the numbers the pages pass to the helpers.
+$script:WindowSize = New-Object System.Drawing.Size(840, 600)
+$script:PageSize = New-Object System.Drawing.Size(($script:WindowSize.Width - $script:SideWidth - 1),
+    ($script:WindowSize.Height - $script:HeaderHeight - $script:StatusHeight - 2))
 # Sections span x 20 to 21 px short of the page's right edge.
 $script:PageWidth = $script:PageSize.Width - 41
 $script:Dot = [string][char]0x25CF
@@ -55,7 +83,7 @@ $script:Roles = New-Object 'System.Collections.Generic.Dictionary[object,string]
 function Set-Role($Control, [string]$Role) {
     if (-not $script:Roles.ContainsKey($Control)) { $Control.Add_Disposed({ [void]$script:Roles.Remove($this) }) }
     $script:Roles[$Control] = $Role
-    if ($Role -like 'Badge*') { $Control.Font = $script:HeaderFont; $Control.Padding = New-Object System.Windows.Forms.Padding(4, 1, 4, 1) }
+    if ($Role -like 'Badge*') { $Control.Font = $script:HeaderFont; $Control.Padding = New-Object System.Windows.Forms.Padding((Get-Scaled 4), (Get-Scaled 1), (Get-Scaled 4), (Get-Scaled 1)) }
 }
 function Get-Role($Control) {
     $r = $null
@@ -65,8 +93,8 @@ function Get-Role($Control) {
 
 function New-Panel($Parent, [string]$Role, [int]$X, [int]$Y, [int]$Width, [int]$Height) {
     $p = New-Object System.Windows.Forms.Panel
-    $p.Location = New-Object System.Drawing.Point($X, $Y)
-    $p.Size     = New-Object System.Drawing.Size($Width, $Height)
+    $p.Location = New-Point $X $Y
+    $p.Size     = New-Size $Width $Height
     if ($Role) { Set-Role $p $Role }
     $Parent.Controls.Add($p)
     return $p
@@ -77,9 +105,7 @@ function New-Panel($Parent, [string]$Role, [int]$X, [int]$Y, [int]$Width, [int]$
 $script:LabelTip = New-Object System.Windows.Forms.ToolTip
 
 function Update-LabelTip($Label) {
-    $fit = New-Object System.Drawing.Size($Label.Width, [int]::MaxValue)
-    $size = [System.Windows.Forms.TextRenderer]::MeasureText($Label.Text, $Label.Font, $fit, 'WordBreak')
-    $cut = ($size.Width -gt $Label.Width) -or ($size.Height -gt $Label.Height)
+    $cut = $Label.GetPreferredSize((New-Object System.Drawing.Size($Label.Width, 0))).Height -gt $Label.Height
     $script:LabelTip.SetToolTip($Label, $(if ($cut) { $Label.Text } else { '' }))
 }
 
@@ -90,14 +116,15 @@ $script:StatusDots = New-Object 'System.Collections.Generic.Dictionary[object,ob
 function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role, [int]$Width, [int]$Height = 18, [switch]$Ellipsis) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text     = $Text
-    $l.Location = New-Object System.Drawing.Point($X, $Y)
-    if ($Width) { $l.Size = New-Object System.Drawing.Size($Width, $Height) } else { $l.AutoSize = $true }
+    $l.Location = New-Point $X $Y
+    if ($Width) { $l.Size = New-Size $Width $Height } else { $l.AutoSize = $true }
     if ($Height -gt 18) {
         $l.TextAlign = 'MiddleLeft'
-        $indent = [System.Windows.Forms.TextRenderer]::MeasureText("$script:Dot ", $script:UiFont).Width
+        $one = New-Object System.Drawing.Size([int]::MaxValue, [int]::MaxValue)
+        $indent = [System.Windows.Forms.TextRenderer]::MeasureText("$script:Dot ", $script:UiFont, $one, 'NoPadding').Width
         $dot = New-Object System.Windows.Forms.Label
         $dot.Location = $l.Location
-        $dot.Size     = New-Object System.Drawing.Size($indent, $Height)
+        $dot.Size     = New-Object System.Drawing.Size($indent, (Get-Scaled 18))
         $Parent.Controls.Add($dot)
         $dot.Visible  = $false
         $script:StatusDots[$l] = $dot
@@ -114,8 +141,8 @@ function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role, [int
 function New-Button($Parent, [string]$Text, [int]$X, [int]$Y, [int]$Width = 132, [switch]$Primary) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text     = $Text
-    $b.Location = New-Object System.Drawing.Point($X, $Y)
-    $b.Size     = New-Object System.Drawing.Size($Width, 29)
+    $b.Location = New-Point $X $Y
+    $b.Size     = New-Size $Width 29
     if ($Primary) { Set-Role $b 'Primary' }
     # Flat buttons don't look disabled on their own, so the theme restyles them when this changes.
     $b.Add_EnabledChanged({ Set-ControlTheme $this })
@@ -128,8 +155,8 @@ function Set-Mono($Control) { $Control.Font = $script:MonoFont }
 function New-ListBox($Parent, [int]$X, [int]$Y, [int]$Width, [int]$Height) {
     $l = New-Object System.Windows.Forms.ListBox
     $l.IntegralHeight = $false
-    $l.Location = New-Object System.Drawing.Point($X, $Y)
-    $l.Size     = New-Object System.Drawing.Size($Width, $Height)
+    $l.Location = New-Point $X $Y
+    $l.Size     = New-Size $Width $Height
     $Parent.Controls.Add($l)
     return $l
 }
@@ -137,16 +164,16 @@ function New-ListBox($Parent, [int]$X, [int]$Y, [int]$Width, [int]$Height) {
 function New-ComboBox($Parent, [int]$X, [int]$Y, [int]$Width) {
     $c = New-Object System.Windows.Forms.ComboBox
     $c.DropDownStyle = 'DropDownList'
-    $c.Location = New-Object System.Drawing.Point($X, $Y)
-    $c.Size     = New-Object System.Drawing.Size($Width, 24)
+    $c.Location = New-Point $X $Y
+    $c.Size     = New-Size $Width 24
     $Parent.Controls.Add($c)
     return $c
 }
 
 function New-TextBox($Parent, [int]$X, [int]$Y, [int]$Width, [switch]$Mono) {
     $t = New-Object System.Windows.Forms.TextBox
-    $t.Location = New-Object System.Drawing.Point($X, $Y)
-    $t.Size     = New-Object System.Drawing.Size($Width, 23)
+    $t.Location = New-Point $X $Y
+    $t.Size     = New-Size $Width 23
     if ($Mono) { Set-Mono $t }
     $Parent.Controls.Add($t)
     return $t
@@ -157,7 +184,7 @@ function New-Section($Page, [string]$Text, [int]$Y, [int]$Height, [int]$X = 20, 
     $p = New-Panel $Page '' $X $Y $Width $Height
     $h = New-Label $p $Text.ToUpper() 0 0 'Header'
     $h.Font = $script:HeaderFont
-    $lineX = $h.PreferredWidth + 6
+    $lineX = (Get-Unscaled $h.PreferredWidth) + 6
     [void](New-Panel $p 'Line' $lineX 8 ($Width - $lineX) 1)
     return $p
 }
@@ -168,9 +195,9 @@ function New-ListView($Parent, [int]$Height, [object[]]$Columns, [int]$X = 0, [i
     $lv.View          = 'Details'
     $lv.FullRowSelect = $true
     $lv.HeaderStyle   = 'Nonclickable'
-    $lv.Location      = New-Object System.Drawing.Point($X, $Y)
-    $lv.Size          = New-Object System.Drawing.Size($Width, $Height)
-    foreach ($c in $Columns) { [void]$lv.Columns.Add($c[0], $c[1]) }
+    $lv.Location      = New-Point $X $Y
+    $lv.Size          = New-Size $Width $Height
+    foreach ($c in $Columns) { [void]$lv.Columns.Add($c[0], (Get-Scaled $c[1])) }
     $Parent.Controls.Add($lv)
     return $lv
 }
@@ -210,9 +237,9 @@ function Set-StatusLabel($Label, [string]$Text, [string]$State) {
         $dot.Visible = $hasDot
         $dot.ForeColor = $color
         # Level with the first line of the vertically centered text.
-        $fit = New-Object System.Drawing.Size($Label.Width, [int]::MaxValue)
-        $h = [System.Windows.Forms.TextRenderer]::MeasureText($Text, $Label.Font, $fit, 'WordBreak').Height
-        $dot.Padding = New-Object System.Windows.Forms.Padding(0, [math]::Max(0, [int](($Label.Height - $h) / 2)), 0, 0)
+        # The label's own measure wraps exactly as it draws.
+        $h = $Label.GetPreferredSize((New-Object System.Drawing.Size($Label.Width, 0))).Height
+        $dot.Top = $Label.Top + [math]::Max(0, [int](($Label.Height - $h) / 2))
     } else {
         $Label.Text = if ($hasDot) { "$script:Dot  $Text" } else { $Text }
     }

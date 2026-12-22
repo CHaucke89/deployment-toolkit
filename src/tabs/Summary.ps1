@@ -8,8 +8,10 @@ Set-Role $statusView 'Status'
 $checksHint = New-Label $grpChecks 'Double-click a row to open its page' 0 0 'Dim'
 # The page isn't on the form yet, so set the font it will inherit before measuring.
 $checksHint.Font = $script:UiFont
-$checksHint.Left = $script:PageWidth - $checksHint.PreferredWidth
-$checksHint.BringToFront()
+$checksHint.Left = (Get-Scaled $script:PageWidth) - $checksHint.PreferredWidth
+# The heading's rule stops short of the hint instead of running under it.
+$checksRule = @($grpChecks.Controls | Where-Object { (Get-Role $_) -eq 'Line' })[0]
+$checksRule.Width = $checksHint.Left - $checksRule.Left - (Get-Scaled 10)
 $grpProtocols = New-Section $tabSummary 'Protocols' 312 90
 $protocolView = New-ListView $grpProtocols 64 @(@('Protocol', 220), @('Version', 120), @('Site ID', 150), @('SSO', 75))
 
@@ -21,8 +23,8 @@ $initialsBox = New-TextBox $grpReport 120 26 80 -Mono
 $commentsBox = New-Object System.Windows.Forms.TextBox
 $commentsBox.Multiline  = $true
 $commentsBox.ScrollBars = 'Vertical'
-$commentsBox.Location   = New-Object System.Drawing.Point(296, 26)
-$commentsBox.Size       = New-Object System.Drawing.Size(322, 44)
+$commentsBox.Location   = New-Point 296 26
+$commentsBox.Size       = New-Size 322 44
 $grpReport.Controls.Add($commentsBox)
 
 $btnSummaryRefresh = New-Button $tabSummary 'Refresh' 20 488 110

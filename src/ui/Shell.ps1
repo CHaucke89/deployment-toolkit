@@ -2,7 +2,8 @@
 # Loaded after the tabs so it can list every page. The sidebar drives $tabs, whose own tab strip is cut off.
 # The frame sizes live in MainWindow.ps1 so the tabs can lay out against $script:PageSize.
 
-$client = $form.ClientSize
+# 100% pixels, like $script:PageSize; positions read back from controls are screen pixels.
+$client = $script:WindowSize
 $bodyTop    = $script:HeaderHeight + 1
 $bodyHeight = $script:PageSize.Height
 
@@ -10,11 +11,11 @@ $header = New-Panel $form 'Side' 0 0 $client.Width $script:HeaderHeight
 [void](New-Panel $form 'Line' 0 $script:HeaderHeight $client.Width 1)
 
 $hdrApp = New-Label $header $appTitle 16 13
-$hdrApp.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 11)
-$hdrSep = New-Label $header '/' ($hdrApp.Left + $hdrApp.PreferredWidth + 4) 14 'Dim'
+$hdrApp.Font = New-UiFont 'Segoe UI Semibold' 11
+$hdrSep = New-Label $header '/' ((Get-Unscaled ($hdrApp.Left + $hdrApp.PreferredWidth)) + 4) 14 'Dim'
 $hdrSep.Font = $hdrApp.Font
-$hdrComputer = New-Label $header $env:COMPUTERNAME ($hdrSep.Left + $hdrSep.PreferredWidth + 4) 16 'AccentText'
-$hdrComputer.Font = New-Object System.Drawing.Font('Consolas', 10.5)
+$hdrComputer = New-Label $header $env:COMPUTERNAME ((Get-Unscaled ($hdrSep.Left + $hdrSep.PreferredWidth)) + 4) 16 'AccentText'
+$hdrComputer.Font = New-UiFont 'Consolas' 10.5
 
 # Release builds show the tag (v2.2.1); builds after it add the commit count (v2.2.1+5); untagged builds show dev.
 $hdrVer = $null
@@ -26,7 +27,7 @@ if ($isExe) {
                else { 'v{0}.{1}.{2}' -f $v.Major, $v.Minor, $v.Build }
     $hdrVer = New-Label $header $verText 0 16 'Dim'
     Set-Mono $hdrVer
-    $hdrVer.Left = $client.Width - $hdrVer.PreferredWidth - 16
+    $hdrVer.Left = $header.Width - $hdrVer.PreferredWidth - (Get-Scaled 16)
 }
 
 # A newer GitHub release shows as a link left of the version (lib\Release.ps1). The window never waits for it.
@@ -63,12 +64,12 @@ $script:PreflightIssues = @()
 
 # Places the header's right-hand items from the right edge: version, update link, pre-flight badge.
 function Update-HeaderRight {
-    $right = $client.Width - 16
-    if ($hdrVer) { $right = $hdrVer.Left - 12 }
+    $right = $header.Width - (Get-Scaled 16)
+    if ($hdrVer) { $right = $hdrVer.Left - (Get-Scaled 12) }
     if ($script:hdrUpdate) {
         $hdrUpdate.Left = $right - $hdrUpdate.PreferredWidth
-        $hdrUpdate.Top  = 16
-        $right = $hdrUpdate.Left - 12
+        $hdrUpdate.Top  = Get-Scaled 16
+        $right = $hdrUpdate.Left - (Get-Scaled 12)
     }
     $hdrPreflight.Left = $right - $hdrPreflight.PreferredWidth
 }
@@ -144,7 +145,7 @@ $sidebar = New-Panel $form 'Side' 0 $bodyTop $script:SideWidth $bodyHeight
 [void](New-Panel $form 'Line' $script:SideWidth $bodyTop 1 $bodyHeight)
 
 # Segoe MDL2 Assets ships with Windows 10 and later; without it the items show text only.
-$iconFont = New-Object System.Drawing.Font('Segoe MDL2 Assets', 11)
+$iconFont = New-UiFont 'Segoe MDL2 Assets' 11
 if ($iconFont.Name -ne 'Segoe MDL2 Assets') { $iconFont = $null }
 $navBar = New-Panel $sidebar 'Accent' 0 0 3 24
 
@@ -154,10 +155,10 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text      = $page.Text
     $b.Tag       = @{ Page = $page; Icon = $page.Tag }
-    $b.Location  = New-Object System.Drawing.Point(0, (10 + $i * 38))
-    $b.Size      = New-Object System.Drawing.Size($script:SideWidth, 38)
+    $b.Location  = New-Point 0 (10 + $i * 38)
+    $b.Size      = New-Size $script:SideWidth 38
     $b.TextAlign = 'MiddleLeft'
-    $b.Padding   = New-Object System.Windows.Forms.Padding(42, 0, 0, 0)
+    $b.Padding   = New-Object System.Windows.Forms.Padding((Get-Scaled 42), 0, 0, 0)
     $b.TabStop   = $false
     Set-Role $b 'Nav'
     $b.Add_Click({ $tabs.SelectedTab = $this.Tag.Page })
@@ -165,14 +166,15 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
     $b.Add_Paint({
         param($sender, $e)
         if ($iconFont -and $sender.Tag.Icon) {
-            $r = New-Object System.Drawing.Rectangle(16, 0, 20, $sender.Height)
+            $r = New-Object System.Drawing.Rectangle((Get-Scaled 16), 0, (Get-Scaled 20), $sender.Height)
             [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$sender.Tag.Icon, $iconFont, $r, $sender.ForeColor, $script:CenterFlags)
         }
         $state = $script:PageStates[$sender.Tag.Page.Text]
         if (-not $state) { return }
         $e.Graphics.SmoothingMode = 'AntiAlias'
         $dot = New-Brush $script:Theme[$state]
-        $e.Graphics.FillEllipse($dot, ($sender.Width - 22), [int](($sender.Height - 8) / 2), 8, 8)
+        $d = Get-Scaled 8
+        $e.Graphics.FillEllipse($dot, ($sender.Width - (Get-Scaled 22)), [int](($sender.Height - $d) / 2), $d, $d)
         $dot.Dispose()
     })
     $sidebar.Controls.Add($b)
@@ -189,7 +191,7 @@ function Update-Nav {
         $b.ForeColor = if ($on) { $t.Text } else { $t.Dim }
         $b.Font      = if ($on) { $script:BoldFont } else { $script:UiFont }
         $b.FlatAppearance.MouseOverBackColor = if ($on) { $t.Surface } else { $t.Hover }
-        if ($on) { $navBar.Location = New-Object System.Drawing.Point(0, ($b.Top + 7)) }
+        if ($on) { $navBar.Location = New-Object System.Drawing.Point(0, ($b.Top + (Get-Scaled 7))) }
     }
 }
 $tabs.Add_SelectedIndexChanged({ Update-Nav })
@@ -202,7 +204,7 @@ $statusTop = $client.Height - $script:StatusHeight
 $statusBar = New-Panel $form 'Side' 0 $statusTop $client.Width $script:StatusHeight
 $statusBarText = New-Label $statusBar 'Ready' 14 5 'Dim'
 $statusBarLog = New-Label $statusBar "Log: $script:LogFile" 0 5 'Dim'
-$statusBarLog.Left = $client.Width - $statusBarLog.PreferredWidth - 14
+$statusBarLog.Left = $statusBar.Width - $statusBarLog.PreferredWidth - (Get-Scaled 14)
 
 # -StartPage (Install-Toolkit.ps1) opens on that page, as when the toolkit reopens after a restart.
 function Select-StartPage([string]$Name) {

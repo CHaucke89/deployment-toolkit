@@ -60,3 +60,37 @@ function Invoke-CaptureSignIn([string]$Exe, [string]$Login, $State, [int]$Timeou
         } catch { $State.LastError = $_.Exception.Message }
     }
 }
+
+# Invoke-CaptureSignIn as a script for its own powershell.exe, printing the outcome as JSON.
+function New-CaptureSignInScript([string]$Exe, [string]$Login) {
+    $lines = foreach ($f in 'Get-CaptureProcess', 'Find-AutomationElement', 'Invoke-CaptureSignIn') {
+        "function $f {`n$((Get-Command $f -CommandType Function).Definition)`n}"
+    }
+    $quote = { param($t) "'" + ($t -replace "'", "''") + "'" }
+    $lines += '$s = @{{}}; Invoke-CaptureSignIn {0} {1} $s; $s | ConvertTo-Json -Compress' -f (& $quote $Exe), (& $quote $Login)
+    return ($lines -join "`n")
+}
+
+# Runs the sign-in in a hidden powershell.exe. UI Automation loads WPF, which makes its process DPI aware: in the
+# toolkit's own process that rescales every font in the window. Sets $State.Outcome and $State.LastError.
+function Invoke-CaptureSignInIsolated([string]$Exe, [string]$Login, $State) {
+    $State.Outcome = 'Timeout'
+    $script = New-CaptureSignInScript $Exe $Login
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' +
+        [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    # Invoke-CaptureSignIn gives up by itself, so this read ends.
+    $out = $p.StandardOutput.ReadToEnd()
+    $p.WaitForExit()
+    $json = @($out -split "`r?`n" | Where-Object { $_.StartsWith('{') })
+    if ($json.Count) {
+        $result = $json[-1] | ConvertFrom-Json
+        $State.Outcome = $result.Outcome
+        $State.LastError = $result.LastError
+    } else { $State.LastError = "The sign-in helper stopped (exit code $($p.ExitCode))." }
+}

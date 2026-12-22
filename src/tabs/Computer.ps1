@@ -41,7 +41,7 @@ $nameBox.Add_TextChanged({
 # Shows a rename that is waiting for a restart, here and in the header.
 function Show-PendingRename([string]$NewName) {
     $nameCurrent.Text = "$env:COMPUTERNAME -> $NewName"
-    $nameRestart.Left = $nameCurrent.Left + $nameCurrent.PreferredWidth + 8
+    $nameRestart.Left = $nameCurrent.Left + $nameCurrent.PreferredWidth + (Get-Scaled 8)
     $nameRestart.Visible = $true
     $hdrComputer.Text = $nameCurrent.Text
 }

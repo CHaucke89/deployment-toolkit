@@ -2,7 +2,7 @@
 
 $status = New-Object System.Windows.Forms.Form
 $status.Text            = $appTitle
-$status.ClientSize      = New-Object System.Drawing.Size(410, 120)
+$status.ClientSize      = New-Size 410 120
 $status.StartPosition   = 'CenterParent'
 $status.FormBorderStyle = 'FixedDialog'
 $status.ControlBox      = $false
@@ -11,21 +11,21 @@ $status.TopMost         = $true
 $status.Font            = $script:UiFont
 
 $statusLabel = New-Object System.Windows.Forms.Label
-$statusLabel.Location = New-Object System.Drawing.Point(15, 12)
-$statusLabel.Size     = New-Object System.Drawing.Size(380, 40)
+$statusLabel.Location = New-Point 15 12
+$statusLabel.Size     = New-Size 380 40
 $status.Controls.Add($statusLabel)
 
 $bar = New-Object System.Windows.Forms.ProgressBar
 $bar.Style    = 'Marquee'
-$bar.Location = New-Object System.Drawing.Point(15, 58)
-$bar.Size     = New-Object System.Drawing.Size(380, 18)
+$bar.Location = New-Point 15 58
+$bar.Size     = New-Size 380 18
 $status.Controls.Add($bar)
 
 $script:cancelRequested = $false
 $btnStop = New-Object System.Windows.Forms.Button
 $btnStop.Text     = 'Cancel'
-$btnStop.Location = New-Object System.Drawing.Point(320, 86)
-$btnStop.Size     = New-Object System.Drawing.Size(75, 24)
+$btnStop.Location = New-Point 320 86
+$btnStop.Size     = New-Size 75 24
 $btnStop.Add_Click({ $script:cancelRequested = $true })
 $status.Controls.Add($btnStop)
 
@@ -84,7 +84,7 @@ function Invoke-WithProgress([string]$file, [string]$arguments, [string]$workDir
 function Read-Text([string]$Prompt, [string]$Default) {
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text            = $appTitle
-    $dlg.ClientSize      = New-Object System.Drawing.Size(380, 120)
+    $dlg.ClientSize      = New-Size 380 120
     $dlg.StartPosition   = 'CenterParent'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox     = $false
@@ -98,8 +98,8 @@ function Read-Text([string]$Prompt, [string]$Default) {
 
     $ok = New-Object System.Windows.Forms.Button
     $ok.Text         = 'OK'
-    $ok.Location     = New-Object System.Drawing.Point(212, 84)
-    $ok.Size         = New-Object System.Drawing.Size(75, 26)
+    $ok.Location     = New-Point 212 84
+    $ok.Size         = New-Size 75 26
     $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
     Set-Role $ok 'Primary'
     $dlg.Controls.Add($ok)
@@ -107,8 +107,8 @@ function Read-Text([string]$Prompt, [string]$Default) {
 
     $cancel = New-Object System.Windows.Forms.Button
     $cancel.Text         = 'Cancel'
-    $cancel.Location     = New-Object System.Drawing.Point(293, 84)
-    $cancel.Size         = New-Object System.Drawing.Size(75, 26)
+    $cancel.Location     = New-Point 293 84
+    $cancel.Size         = New-Size 75 26
     $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.Controls.Add($cancel)
     $dlg.CancelButton = $cancel

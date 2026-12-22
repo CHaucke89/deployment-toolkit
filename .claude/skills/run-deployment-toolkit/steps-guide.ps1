@@ -47,7 +47,7 @@ function Select-GuidePage([string]$Name) {
 
 # --- Setup: a Run All after the restart, installing Capture ---
 Select-GuidePage 'Setup'
-Set-StatusLabel $profileInfo 'Site 045    (E:\site-profile.json)' 'Good'
+Set-StatusLabel $profileInfo 'Site 045    (E:\ABC123X045-1.json)' 'Good'
 Set-StatusLabel $profileProblems '' ''
 $btnEditProfile.Enabled = $true
 $stepView.Items.Clear()
@@ -165,7 +165,7 @@ Save-ScreenShot 'scripts'
 # --- Standalone profile editor (DeployToolkit-ProfileEditor.exe uses this same form) ---
 $dlg = New-ProfileEditor $null -Standalone
 $pe = $script:pe
-$dlg.Text = 'Site Profile Editor - site-profile.json'
+$dlg.Text = 'Site Profile Editor - ABC123X045-1.json'
 $pe.Code.Text = 'ABC123'
 $pe.Site.Text = '045'
 $pe.Photo.Text = 'sunflower'

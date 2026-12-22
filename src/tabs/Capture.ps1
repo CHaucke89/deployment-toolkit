@@ -11,7 +11,7 @@ $list = New-ListBox $grpInstallers 0 62 $script:PageWidth 238
 $list.HorizontalScrollbar = $true
 $list.DisplayMember = 'Display'
 $list.DrawMode      = 'OwnerDrawFixed'
-$list.ItemHeight    = 22
+$list.ItemHeight    = Get-Scaled 22
 
 $legendInstalled = New-Label $grpInstallers '' 0 314
 Set-StatusLabel $legendInstalled 'Installed on this computer' 'Good'
@@ -58,7 +58,7 @@ function Update-InstalledMarks {
         $item.Installed = [bool](($sources -contains $leaf) -or ($item.Version -and ($versionOnly -contains $item.Version)))
         $widest = [math]::Max($widest, [System.Windows.Forms.TextRenderer]::MeasureText($item.Display, $list.Font).Width)
     }
-    $list.HorizontalExtent = $widest + 12
+    $list.HorizontalExtent = $widest + (Get-Scaled 12)
     $list.Invalidate()
 }
 
@@ -75,7 +75,7 @@ $list.Add_DrawItem({
         elseif ($item.Installed) { $t.Good }
         else { $t.Text }
     $flags = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPrefix'
-    $bounds = New-Object System.Drawing.Rectangle(($e.Bounds.X + 6), $e.Bounds.Y, [math]::Max($e.Bounds.Width, $list.HorizontalExtent), $e.Bounds.Height)
+    $bounds = New-Object System.Drawing.Rectangle(($e.Bounds.X + (Get-Scaled 6)), $e.Bounds.Y, [math]::Max($e.Bounds.Width, $list.HorizontalExtent), $e.Bounds.Height)
     [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $item.Display, $e.Font, $bounds, $color, $flags)
 })
 function Invoke-UsbScan {
@@ -205,9 +205,9 @@ function Start-CaptureSignIn([string]$Version) {
     Set-StatusLabel $lblTrainer "Opening $($install.Display)..." ''
     Write-Log "Opening $($install.Exe) to sign in as $login"
     $script:signInTask = Start-BackgroundTask -ArgumentList $install.Exe, $login `
-        -Functions 'Invoke-CaptureSignIn', 'Get-CaptureProcess', 'Find-AutomationElement' -Work {
+        -Functions 'Invoke-CaptureSignInIsolated', 'New-CaptureSignInScript', 'Invoke-CaptureSignIn', 'Get-CaptureProcess', 'Find-AutomationElement' -Work {
         param($State, $Exe, $Login)
-        Invoke-CaptureSignIn $Exe $Login $State
+        Invoke-CaptureSignInIsolated $Exe $Login $State
     } -OnDone {
         param($Task)
         $btnSignInTrainer.Enabled = $true

@@ -22,7 +22,7 @@ jobs:
   screenshots:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Smoke test
         shell: pwsh
@@ -47,6 +47,18 @@ jobs:
           STEPS: ${{ inputs.steps || '.claude/skills/run-deployment-toolkit/steps-default.ps1' }}
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\run-deployment-toolkit\driver.ps1 -Steps $env:STEPS -OutDir screenshots
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # The same window laid out for a 150% display (src\ui\MainWindow.ps1's DEPLOYTOOLKIT_UI_SCALE). The runner's screen is small,
+      # so it is enlarged first where Windows allows it; a window bigger than the screen gets cut down.
+      - name: Screenshots at 150% (simulated)
+        if: always()
+        shell: powershell
+        env:
+          DEPLOYTOOLKIT_UI_SCALE: '1.5'
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Screen size unchanged: $($_.Exception.Message)" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .claude\skills\run-deployment-toolkit\driver.ps1 -Steps .claude\skills\run-deployment-toolkit\steps-scale.ps1 -OutDir screenshots
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # Artifact downloads need blob storage hosts; the run log only needs api.github.com.

@@ -20,6 +20,17 @@ Describe 'Expand-ComputerName' {
     }
 }
 
+Describe 'Get-SiteProfileFileName' {
+    It 'names the file after the computer' {
+        Get-SiteProfileFileName 'abc123x045-1' | Should -BeExactly 'ABC123X045-1.json'
+    }
+
+    It 'falls back to site-profile.json without a plain computer name' {
+        Get-SiteProfileFileName '' | Should -BeExactly 'site-profile.json'
+        Get-SiteProfileFileName 'EXC-{Serial}' | Should -BeExactly 'site-profile.json'
+    }
+}
+
 Describe 'Find-SiteProfile' {
     It 'prefers the toolkit folder over a USB drive' {
         $toolkit = New-Item (Join-Path $TestDrive 'toolkit') -ItemType Directory
@@ -28,6 +39,23 @@ Describe 'Find-SiteProfile' {
         Find-SiteProfile $toolkit.FullName @($usb.FullName) | Should -Be (Join-Path $usb.FullName 'site-profile.json')
         Set-Content (Join-Path $toolkit 'site-profile.json') '{}'
         Find-SiteProfile $toolkit.FullName @($usb.FullName) | Should -Be (Join-Path $toolkit.FullName 'site-profile.json')
+    }
+
+    It "prefers this computer's own profile" {
+        $usb = New-Item (Join-Path $TestDrive 'own') -ItemType Directory
+        Set-Content (Join-Path $usb 'site-profile.json') '{}'
+        Set-Content (Join-Path $usb 'ABC123X045-1.json') '{}'
+        Set-Content (Join-Path $usb 'ABC123X045-2.json') '{}'
+        Find-SiteProfile '' @($usb.FullName) 'ABC123X045-2' | Should -Be (Join-Path $usb.FullName 'ABC123X045-2.json')
+    }
+
+    It 'returns every study profile when none is this computer''s' {
+        $usb = New-Item (Join-Path $TestDrive 'many') -ItemType Directory
+        Set-Content (Join-Path $usb 'settings.json') '{}'
+        Set-Content (Join-Path $usb 'ABC123X045-1.json') '{}'
+        @(Find-SiteProfile '' @($usb.FullName) 'DESKTOP-1234').Count | Should -Be 1
+        Set-Content (Join-Path $usb 'ABC123X045-2.json') '{}'
+        @(Find-SiteProfile '' @($usb.FullName) 'DESKTOP-1234').Count | Should -Be 2
     }
 
     It 'is $null when there is no profile' {

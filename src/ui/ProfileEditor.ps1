@@ -1,4 +1,4 @@
-# Site profile editor: a form that writes site-profile.json, so nobody has to edit JSON (lib\SiteProfile.ps1).
+# Site profile editor: a form that writes <computer name>.json, so nobody has to edit JSON (lib\SiteProfile.ps1).
 # Opened from the Setup page's New Profile and Edit Profile buttons, and as its own window by Profile-Editor.ps1.
 
 $script:ProfileNone = '(not set)'
@@ -11,7 +11,7 @@ $script:TimeZones = @(Get-TimeZone -ListAvailable)
 function New-ProfileEditor($Fields, [switch]$Standalone) {
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text            = "$appTitle - Site profile"
-    $dlg.ClientSize      = New-Object System.Drawing.Size(600, 594)
+    $dlg.ClientSize      = New-Size 600 594
     $dlg.StartPosition   = 'CenterParent'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox     = $false
@@ -67,8 +67,8 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
     $pe.Installers.AutoScroll    = $true
     $pe.Installers.BorderStyle   = 'FixedSingle'
     Set-Role $pe.Installers 'Surface'
-    $pe.Installers.Location = New-Object System.Drawing.Point($x, 214)
-    $pe.Installers.Size     = New-Object System.Drawing.Size(320, 78)
+    $pe.Installers.Location = New-Point $x 214
+    $pe.Installers.Size     = New-Size 320 78
     $dlg.Controls.Add($pe.Installers)
     $btnScan = New-Button $dlg 'Scan USB' 448 214
     $btnAddInstaller = New-Button $dlg 'Browse...' 448 248
@@ -115,7 +115,7 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
     $pe.Mdm = New-Object System.Windows.Forms.CheckBox
     $pe.Mdm.Text     = 'Enroll in Resolve MDM'
     $pe.Mdm.AutoSize = $true
-    $pe.Mdm.Location = New-Object System.Drawing.Point($x, 512)
+    $pe.Mdm.Location = New-Point $x 512
     $dlg.Controls.Add($pe.Mdm)
 
     [void](New-Panel $dlg 'Line' 0 541 600 1)
@@ -283,7 +283,7 @@ function Save-ProfileEditor {
     $save = New-Object System.Windows.Forms.SaveFileDialog
     $save.Title    = 'Save the site profile'
     $save.Filter   = 'Site profile (*.json)|*.json'
-    $save.FileName = $script:SiteProfileName
+    $save.FileName = Get-SiteProfileFileName $fields.ComputerName
     $dir = if ($pe.Path) { Split-Path -Parent $pe.Path } else { @(@(Get-UsbDriveRoots) + @($scriptDir))[0] }
     if ($dir) { $save.InitialDirectory = $dir }
     if ($save.ShowDialog($pe.Form) -ne [System.Windows.Forms.DialogResult]::OK) { return }

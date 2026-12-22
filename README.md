@@ -9,7 +9,7 @@
 
 Windows deployment toolkit for common machine-setup tasks in one GUI:
 
-- Run a whole site setup from a site profile (`site-profile.json`) with **Run All**, which restarts mid-run and carries on after sign-in. Profiles are made in a form in the toolkit or in the standalone `DeployToolkit-ProfileEditor.exe`.
+- Run a whole site setup from a site profile (`<computer name>.json`, e.g. `ABC123X045-1.json`) with **Run All**, which restarts mid-run and carries on after sign-in. Profiles are made in a form in the toolkit or in the standalone `DeployToolkit-ProfileEditor.exe`.
 - Rename the computer, set the `Site Photographer` password, set the time zone and sync the clock, and check for and install Windows updates.
 - Create, reset and delete SSCT site users, and create the `SharedAdmin` account.
 - Install LogMeIn using a sponsor-specific Deploy ID from a CSV file, enroll in Resolve MDM, and manage the helper scripts.
@@ -47,7 +47,7 @@ This is a public, generic copy of a private repository. Company and product name
 - Network access to download LogMeIn MSI.
 - Optional: `sponsors.csv` next to script/EXE (needed for LogMeIn on the Remote Access tab unless one was embedded at build time).
 - Optional: a `Scripts` folder next to script/EXE for the helper scripts and Resolve MDM (see [Scripts Folder](#scripts-folder)).
-- Optional: a `site-profile.json` next to script/EXE or at the root of a USB drive, for the Setup page (see [Setup Tab](#setup-tab)).
+- Optional: a site profile (`<computer name>.json`) next to script/EXE or at the root of a USB drive, for the Setup page (see [Setup Tab](#setup-tab)).
 
 ### Local EXE Build
 
@@ -165,7 +165,7 @@ Workflow: `.github/workflows/secret-scan.yml`
 
 ### Setup Tab
 
-The first page. It reads a site profile, `site-profile.json`, from the toolkit's folder or else the root of a USB drive (**Load Profile...** picks one anywhere), and lists each step the profile asks for with **DONE** or **TO DO** for this computer. **New Profile** and **Edit Profile** open a form (`ui\ProfileEditor.ps1`) that writes the file, so nobody edits JSON by hand: the computer name comes from the study billing code, site number and laptop number (`<code>X<site>-<laptop>`, 1 unless it is a replacement), time zones, sponsors and scripts are picked from lists, and **Scan USB** lists installer folders. **Go to Page** (or double-clicking a step) opens the page that does it. The page checks again each time it is opened. Every field is optional:
+The first page. It reads a site profile from the toolkit's folder or else the root of a USB drive (**Load Profile...** picks one anywhere). Profiles are saved as the computer name (`ABC123X045-1.json`), so one drive can hold every laptop's; the page uses the one named after this computer (or its pending new name), else an older `site-profile.json`, else the only `<code>X<site>-<laptop>.json` it finds, and asks for **Load Profile...** when there are several. It lists each step the profile asks for with **DONE** or **TO DO** for this computer. **New Profile** and **Edit Profile** open a form (`ui\ProfileEditor.ps1`) that writes the file, so nobody edits JSON by hand: the computer name comes from the study billing code, site number and laptop number (`<code>X<site>-<laptop>`, 1 unless it is a replacement), time zones, sponsors and scripts are picked from lists, and **Scan USB** lists installer folders. **Go to Page** (or double-clicking a step) opens the page that does it. The page checks again each time it is opened. Every field is optional:
 
 ```json
 {
