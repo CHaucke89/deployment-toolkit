@@ -97,7 +97,7 @@ Save-ScreenShot 'remote-access'
 # --- Capture ---
 Select-GuidePage 'Capture'
 $list.Items.Clear()
-foreach ($f in @('E:\Capture v6.1.0 Example Study', 'E:\Capture v6.0.2 Example Study', 'E:\Capture v5.9.1')) { [void](Add-InstallerItem $f) }
+foreach ($f in @('E:\Acme AX-101 (-1234) (2026-08-13) (v6.1.0)', 'E:\Acme AX-101 (-1234) (2026-03-02) (v6.0.2)', 'E:\Globex GX-204 (-5678) (2025-11-20) (v5.9.1)')) { [void](Add-InstallerItem $f) }
 $list.Items[1].Installed = $true
 $list.SelectedIndex = 0
 $usbInfo.Text = 'Found installer(s) in 3 folder(s). Select one:'

@@ -17,6 +17,41 @@ Describe 'Get-InstallerVersion' {
     }
 }
 
+Describe 'Get-InstallerLabels' {
+    It 'shows sponsor, billing code and version, then the folder name, for <Name>' -TestCases @(
+        @{ Name = 'Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 1'; Expected = 'Acme-1234 (v6.1.0)' }
+        @{ Name = 'Big Pharma AB12-CD-3456 (-0042) (v5.9.1)'; Expected = 'Big Pharma-0042 (v5.9.1)' }
+        @{ Name = '3X Labs (-1234) (v6.1.0)'; Expected = '3X Labs-1234 (v6.1.0)' }
+    ) {
+        $row = Get-InstallerLabels "D:\$Name"
+        $row.Label | Should -BeExactly $Expected
+        $row.Detail | Should -BeExactly $Name
+    }
+
+    It 'shows the folder name, then the path, for <Name>' -TestCases @(
+        @{ Name = 'Example Study (v6.1.0) Part 1' }
+        @{ Name = 'Acme AX-101 (1234) (v6.1.0)' }
+        @{ Name = 'Acme AX-101 (-12345) (v6.1.0)' }
+    ) {
+        $row = Get-InstallerLabels "D:\$Name"
+        $row.Label | Should -BeExactly $Name
+        $row.Detail | Should -BeExactly "D:\$Name"
+    }
+
+    It 'shows the folder name, then the path, when there is no version' {
+        $folder = Join-Path $TestDrive 'Acme AX-101 (-1234)'
+        $row = Get-InstallerLabels $folder
+        $row.Label | Should -BeExactly 'Acme AX-101 (-1234)'
+        $row.Detail | Should -BeExactly $folder
+    }
+
+    It 'shows the path instead of a folder name that is listed twice' {
+        $name = 'Acme AX-101 (-1234) (v6.1.0) Part 1'
+        $rows = Get-InstallerLabels "D:\$name", "E:\$name", 'D:\Acme AX-101 (-1234) (v6.1.0) Part 2'
+        $rows.Detail | Should -Be @("D:\$name", "E:\$name", 'Acme AX-101 (-1234) (v6.1.0) Part 2')
+    }
+}
+
 # Touches only $TestDrive.
 Describe 'Remove-CaptureDataExceptProtected' {
     BeforeEach {

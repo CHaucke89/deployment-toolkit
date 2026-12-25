@@ -63,7 +63,9 @@ profile, and can do it all for you.
   the Site Photographer password (letters only, stored in plain text in
   the profile), and time zone, sponsor and scripts are picked from lists.
   **Scan USB** lists the installers on the drive; tick the ones the site
-  needs. Click **Save...** and save it to the USB drive's top folder. It is
+  needs. For site users, type the first and last name (and an optional
+  prefix) and click **Add User**; **Remove** takes the selected user off the
+  list. Click **Save...** and save it to the USB drive's top folder. It is
   named after the computer (for example `ABC123X045-1.json`), so each
   laptop's profile can sit on the same drive.
 - To make profiles without the toolkit, for example at your desk, use
@@ -151,9 +153,11 @@ for registering users.
    page. Click **Scan USB** to scan again. If the installer is somewhere
    else (another folder, a network share) or the scan finds nothing, click
    **Browse...** and pick its `setup.exe`.
-2. Pick an installer from the list. Versions already installed on this
-   computer show in **green**; versions not yet installed show in the normal
-   text color. The legend under the list says the same.
+2. Pick an installer from the list. Each one shows its sponsor, billing code
+   and Capture version, such as `Acme-1234 (v6.1.0)`, with the folder
+   name in gray beside it. Versions already installed on this computer show
+   in **green**; versions not yet installed show in the normal text color.
+   The legend under the list says the same.
 3. Click **Install Selected**. The installer runs silently in the background
    with a running timer, so you can keep using the other pages. The toolkit
    reports when it is done or if a restart is needed.
@@ -200,7 +204,7 @@ Removes leftover Capture data to prep for shipment.
 ![Cleanup Tool page](images/06-cleanup.png)
 
 - Versions that still have site data are listed under **Needs cleanup** and
-  are already ticked. Click **Clean Selected** and confirm.
+  are already selected. Click **Clean Selected** and confirm.
 - After cleaning, Capture opens for each cleaned version. Set the
   Site ID, then close Capture to move on to the next one.
 - Finally, all site users are set to change their password at next sign-in.

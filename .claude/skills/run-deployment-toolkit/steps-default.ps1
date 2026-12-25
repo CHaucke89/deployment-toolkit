@@ -168,6 +168,17 @@ Invoke-UsbScan
 Write-Host "after rescan: text '$($usbInfo.Text)', color $($usbInfo.ForeColor.Name), role '$(Get-Role $usbInfo)'"
 if ($usbInfo.ForeColor -ne $script:Theme.Text -or (Get-Role $usbInfo)) { throw 'A new scan should reset the install result color' }
 
+# Installers are listed by sponsor, billing code and version, with the folder name dimmed beside them.
+$names = 'Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 1', 'Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 2', 'Big Pharma AB12-345 (-5678) (v6.0.2)'
+foreach ($f in $names) { [void](Add-InstallerItem "C:\$f") }
+Update-InstalledMarks
+$list.SelectedIndex = 1
+$shown = @($list.Items | ForEach-Object { "$($_.Display) | $($_.Detail)" })
+Write-Host "installer labels: $($shown -join '; ')"
+if ($shown[0] -ne "Acme-1234 (v6.1.0) | $($names[0])" -or $shown[1] -ne "Acme-1234 (v6.1.0) | $($names[1])" -or $shown[2] -ne "Big Pharma-5678 (v6.0.2) | $($names[2])") { throw 'Installer labels are wrong' }
+Save-Shot 'installer-labels'
+$list.Items.Clear()
+
 # Setup page: a profile picked with Load Profile... lists its steps; a bad time zone is reported, the rest still used.
 $profilePath = Join-Path $env:TEMP 'site-profile.json'
 Set-Content -LiteralPath $profilePath -Encoding UTF8 -Value (@{

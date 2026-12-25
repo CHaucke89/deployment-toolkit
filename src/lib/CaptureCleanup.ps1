@@ -109,6 +109,29 @@ function Get-InstallerVersion([string]$Folder) {
     return $null
 }
 
+# Installer list text for each folder, in order: Label and a dimmed Detail. 'Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 1'
+# has the label 'Acme-1234 (v6.1.0)': the words before the first one with a digit (the protocol), then the billing code and
+# version. Its detail is the folder name, or the path when that name is listed twice. A name without those parts is its
+# own label, with the path as detail.
+function Get-InstallerLabels([string[]]$Folders) {
+    $rows = @(foreach ($folder in $Folders) {
+        $name = Split-Path -Leaf $folder
+        if (-not $name) { $name = $folder }   # setup.exe in the drive root
+        $version = Get-InstallerVersion $folder
+        $label = $null
+        if ($version -and $name -match '^(?<Sponsor>\S+(\s+[^\s\d]+(?!\S))*).*?\(-(?<Code>\d{4})\)') {
+            $label = '{0}-{1} ({2})' -f $Matches.Sponsor, $Matches.Code, $version
+        }
+        [pscustomobject]@{ Label = $label; Name = $name; Folder = $folder }
+    })
+    foreach ($row in $rows) {
+        $label = if ($row.Label) { $row.Label } else { $row.Name }
+        $unique = @($rows | Where-Object { $_.Name -eq $row.Name }).Count -eq 1
+        $detail = if ($row.Label -and $unique) { $row.Name } else { $row.Folder }
+        [pscustomobject]@{ Label = $label; Detail = $detail }
+    }
+}
+
 # Copies Registered_Users.sdf from the first listed version that has one to the versions that have none,
 # so every version knows the site's users. An existing Registered_Users.sdf is never overwritten.
 # Returns the names of the versions it copied to.

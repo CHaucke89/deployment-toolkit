@@ -15,7 +15,7 @@ $script:Themes = @{
         Input = C 255 255 255; Text = C 31 35 41; Dim = C 95 104 120
         Border = C 196 201 209; Line = C 214 217 223; Button = C 255 255 255
         Hover = C 223 227 233; Accent = C 10 123 212; AccentHover = C 8 104 180
-        AccentText = C 255 255 255; Good = C 21 128 61; Bad = C 198 40 40
+        AccentText = C 255 255 255; AccentDim = C 206 229 246; Good = C 21 128 61; Bad = C 198 40 40
         Warn = C 180 83 9; GoodBack = C 220 252 231; BadBack = C 254 226 226
         WarnBack = C 254 243 199; Link = C 10 108 189
     }
@@ -25,7 +25,7 @@ $script:Themes = @{
         Input = C 22 24 27; Text = C 230 232 235; Dim = C 139 147 161
         Border = C 58 63 71; Line = C 51 55 62; Button = C 43 47 53
         Hover = C 53 58 66; Accent = C 59 158 255; AccentHover = C 90 174 255
-        AccentText = C 11 18 32; Good = C 74 222 128; Bad = C 248 113 113
+        AccentText = C 11 18 32; AccentDim = C 28 58 96; Good = C 74 222 128; Bad = C 248 113 113
         Warn = C 251 191 36; GoodBack = C 23 58 38; BadBack = C 63 29 29
         WarnBack = C 61 47 16; Link = C 120 180 255
     }

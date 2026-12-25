@@ -23,8 +23,6 @@ Set-Mono $userPass
 $btnCreateUser = New-Button $grpCreate 'Create User' 168 320 -Primary
 
 $ssoNote = New-Label $grpCreate '' 0 362 '' 300 48
-Set-StatusLabel $ssoNote 'Only SSO protocols are installed. Their users sign in with SSO, so local users are usually not needed.' 'Bad'
-$ssoNote.Visible = $false
 
 foreach ($box in @($userPrefix, $userFirst, $userLast, $userName, $userPass)) { Set-EnterButton $box $btnCreateUser }
 
@@ -60,7 +58,10 @@ function Update-UsersTab {
     }
     Update-UserButtons
     $btnSharedAdmin.Enabled = -not (Get-LocalUser -Name 'SharedAdmin' -ErrorAction SilentlyContinue)
-    $ssoNote.Visible = Test-SsoOnly (Get-CaptureProtocols)
+    # Emptied rather than hidden: hiding the label would leave its status dot showing.
+    if (Test-SsoOnly (Get-CaptureProtocols)) {
+        Set-StatusLabel $ssoNote 'Only SSO protocols are installed. Their users sign in with SSO, so local users are usually not needed.' 'Bad'
+    } else { Set-StatusLabel $ssoNote '' '' }
 }
 
 $userList.Add_SelectedIndexChanged({ Update-UserButtons })
@@ -76,7 +77,7 @@ $btnCreateUser.Add_Click({
         Show-Message 'Enter a first name, last name, username and password.' 'Warning'
         return
     }
-    if ($ssoNote.Visible -and
+    if ($ssoNote.Text -and
         -not (Confirm-Message "Only SSO protocols are installed, so a local user is usually not needed.`nCreate '$newUser' anyway?")) { return }
     $fullName = Join-FullName $userPrefix.Text.Trim() $first $last
     try {

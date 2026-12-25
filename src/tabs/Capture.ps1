@@ -42,7 +42,7 @@ $lblTrainer = New-Label $grpTrainer '' 320 21 '' 298 36 -Ellipsis
 
 $script:usbScanned = $false
 
-# Marks list entries that are already installed (shown in green) and sizes the horizontal scrollbar.
+# Marks list entries that are already installed (shown in green).
 # Study builds can share a version (such as several 'v6.1.0' installers), so an entry is matched by the folder name the
 # install was run from (the registry's InstallSource). Only versions installed without a recorded source
 # fall back to matching by version.
@@ -52,13 +52,27 @@ function Update-InstalledMarks {
     $withSource = @($entries | Where-Object { $_.Source } | ForEach-Object { $_.Name })
     $versionOnly = @(Get-CaptureInstalls | Where-Object { $withSource -notcontains $_.Name } |
         ForEach-Object { $_.Name -replace '^Capture ', '' })
-    $widest = 0
     foreach ($item in $list.Items) {
         $leaf = Split-Path -Leaf $item.Folder.TrimEnd('\')
         $item.Installed = [bool](($sources -contains $leaf) -or ($item.Version -and ($versionOnly -contains $item.Version)))
-        $widest = [math]::Max($widest, [System.Windows.Forms.TextRenderer]::MeasureText($item.Display, $list.Font).Width)
     }
-    $list.HorizontalExtent = $widest + (Get-Scaled 12)
+    $list.Invalidate()
+}
+
+# Sets every entry's text, lines the details up in a column right of the longest label, and sizes the horizontal scrollbar.
+$script:detailLeft = 0
+function Update-InstallerLabels {
+    $labels = @(Get-InstallerLabels @($list.Items | ForEach-Object { $_.Folder }))
+    $labelWidth = 0
+    $detailWidth = 0
+    for ($i = 0; $i -lt $labels.Count; $i++) {
+        $list.Items[$i].Display = $labels[$i].Label
+        $list.Items[$i].Detail  = $labels[$i].Detail
+        $labelWidth  = [math]::Max($labelWidth, [System.Windows.Forms.TextRenderer]::MeasureText($labels[$i].Label, $list.Font).Width)
+        $detailWidth = [math]::Max($detailWidth, [System.Windows.Forms.TextRenderer]::MeasureText($labels[$i].Detail, $list.Font).Width)
+    }
+    $script:detailLeft = $labelWidth + (Get-Scaled 16)
+    $list.HorizontalExtent = $script:detailLeft + $detailWidth + (Get-Scaled 12)
     $list.Invalidate()
 }
 
@@ -77,6 +91,9 @@ $list.Add_DrawItem({
     $flags = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPrefix'
     $bounds = New-Object System.Drawing.Rectangle(($e.Bounds.X + (Get-Scaled 6)), $e.Bounds.Y, [math]::Max($e.Bounds.Width, $list.HorizontalExtent), $e.Bounds.Height)
     [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $item.Display, $e.Font, $bounds, $color, $flags)
+    $bounds.X += $script:detailLeft
+    $dim = if ($selected) { $t.AccentDim } else { $t.Dim }
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $item.Detail, $e.Font, $bounds, $dim, $flags)
 })
 function Invoke-UsbScan {
     $script:usbScanned = $true
@@ -126,11 +143,9 @@ function Invoke-UsbScan {
 # Adds an installer folder (one containing setup.exe) to the list unless it is already there; returns its item.
 function Add-InstallerItem([string]$Folder) {
     foreach ($item in $list.Items) { if ($item.Folder -eq $Folder) { return $item } }
-    $name = Split-Path -Leaf $Folder
-    if (-not $name) { $name = $Folder }   # setup.exe in the drive root
-    $display = '{0}    ({1})' -f $name, $Folder
-    $item = [pscustomobject]@{ Display = $display; Folder = $Folder; Version = (Get-InstallerVersion $Folder); Installed = $false }
+    $item = [pscustomobject]@{ Display = (Get-InstallerLabels $Folder).Label; Detail = ''; Folder = $Folder; Version = (Get-InstallerVersion $Folder); Installed = $false }
     [void]$list.Items.Add($item)
+    Update-InstallerLabels
     return $item
 }
 
