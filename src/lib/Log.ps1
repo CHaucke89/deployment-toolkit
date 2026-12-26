@@ -1,5 +1,4 @@
-# Rolling log of what the toolkit did on this computer. Every run appends to the same file; once it
-# passes $LogMaxBytes it is renamed to DeployToolkit.1.log (replacing the older one) and a fresh file starts.
+# Rolling log: past $LogMaxBytes it is renamed to DeployToolkit.1.log (replacing the older one) and a fresh file starts.
 # Kept outside ProgramData\ExampleImaging so the Cleanup Tool never touches it. Logging never throws.
 
 $script:DataDir     = Join-Path $env:ProgramData 'DeploymentToolkit'

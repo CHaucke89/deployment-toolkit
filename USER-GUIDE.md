@@ -36,14 +36,15 @@ rights.
   switches to dark colors (as in the pictures below); the toolkit remembers
   the choice the next time it opens. A colored dot next to a page shows
   how its checks on the **Summary** page stand: green is done, amber is
-  worth a look, red needs fixing. The dots update when the toolkit opens
+  worth a look, red needs fixing. Hover over the page to see which. The dots update when the toolkit opens
   and as you move between pages.
 - **Status bar**: shows what the toolkit is doing (or **Ready**) and where
   its log file is.
 
 Pressing **Enter** in a text box clicks the button next to it (for example
 **Rename Computer**). There is no Close button: close the toolkit with the
-**X** in the title bar or press **Esc**.
+**X** in the title bar or press **Esc**. **Tab** moves between the buttons
+and boxes, including the pages in the sidebar, and outlines the one you are on.
 
 ## Setup
 
@@ -80,9 +81,9 @@ profile, and can do it all for you.
   can't be used (for example a time zone or sponsor that doesn't exist), an
   amber line says so; hover over it for the list.
 - **Steps** lists everything the profile asks for, in the order Run All does
-  them: computer name, Photographer password, time zone, a restart,
-  LogMeIn, Capture installers, site users, scripts and Resolve
-  MDM. Each one shows **DONE** or **TO DO**.
+  them: computer name, Photographer password, time zone, clock sync, a
+  restart, LogMeIn, Capture installers, site users, scripts and
+  Resolve MDM. Each one shows **DONE** or **TO DO**.
 - Double-click a step, or select it and click **Go to Page**, to open the
   page where you do it. The list checks again each time you come back.
 - **Run All** does every step marked **TO DO**, one after another, while
@@ -137,15 +138,15 @@ Sets up remote support.
   management. The status line shows whether it is already enrolled.
   Enrolling needs `Provisioning.ppkg` in the `Scripts` folder.
 - **BitLocker encryption status**: shows whether the system drive is
-  encrypted. Green means encrypted, amber means encrypting or decrypting
-  (with the percentage, which updates every 10 seconds), and red means not
-  encrypted, protection off, or no recovery key. Click **Refresh** to check
+  encrypted. Green means encrypted. Amber means encrypting or decrypting
+  (with the percentage, which updates every 10 seconds), protection off, or
+  no recovery key. Red means not encrypted. Click **Refresh** to check
   again.
 
 ## Capture
 
-Installs Capture and provides a PowerShell implementation of the Response Code Generator
-for registering users.
+Installs Capture and works out the response codes for registering
+users.
 
 ![Capture page after a scan, with response code filled in](images/04-capture.png)
 
@@ -156,7 +157,7 @@ for registering users.
 2. Pick an installer from the list. Each one shows its sponsor, billing code
    and Capture version, such as `Acme-1234 (v6.1.0)`, with the folder
    name in gray beside it. Versions already installed on this computer show
-   in **green**; versions not yet installed show in the normal text color.
+   in **green** with the word "Installed"; the rest show in the normal text color.
    The legend under the list says the same.
 3. Click **Install Selected**. The installer runs silently in the background
    with a running timer, so you can keep using the other pages. The toolkit
@@ -174,8 +175,8 @@ the request code exactly as ResponseCodeGenerator.exe does, so RCG is
 no longer required. Make sure the toolkit is open when registering users and
 the request/response codes will populate automatically just like RCG.
 In this public copy the calculation is a placeholder.
-There is a status indicator next to the **Response code:** field that indicates
-whether auto-fill is functioning properly.
+**Auto-fill ready** shows next to the **Response code** box when this is
+working.
 
 ## Users
 
@@ -188,7 +189,7 @@ used much as we move to SSO.
   needed). The username fills in automatically and can be edited. The
   temporary password is `Example1`; the user must choose a new one at first
   sign-in. New users are added to the `SSCT` group.
-- If every installed protocol uses single sign-on (SSO), a red note under
+- If every installed protocol uses single sign-on (SSO), an amber note under
   **Create User** says so, since local users are usually not needed. The
   toolkit asks before creating one anyway.
 - The list shows the users in the `SSCT` group. Select a user to **Reset Password**, **Change Name** or
@@ -225,7 +226,8 @@ A final check of the whole setup, and the QC report.
    **Protocols**, each installed protocol shows its version, Site ID and
    whether it uses SSO. The page checks again each time you open it; click
    **Refresh** to check again yourself. Double-click a check (or a
-   protocol) to go to the page that fixes it.
+   protocol), or select it and press Enter, to go to the page that fixes it.
+   Service tag, Model and Wi-Fi have no page.
 2. Enter your initials and any comments.
 3. Click **Save Report** and pick where to save it. It saves a picture of
    the window (JPG), a text file with the same details and a copy of the

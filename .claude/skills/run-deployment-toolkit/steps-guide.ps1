@@ -42,10 +42,10 @@ Wait-Tasks 60
 Show-PreflightResult @()
 function Select-GuidePage([string]$Name) {
     Select-Tab $Name
-    Set-PageStates @{ 'Remote Access' = 'Warn'; 'Capture' = 'Good'; 'Users' = 'Good'; 'Cleanup Tool' = 'Good' }
+    Set-PageStates @{ 'Remote Access' = 'Warn'; 'Capture' = 'Good'; 'Users' = 'Good'; 'Cleanup Tool' = 'Warn' }
 }
 
-# --- Setup: a Run All after the restart, installing Capture ---
+# A Run All after the restart, installing Capture.
 Select-GuidePage 'Setup'
 Set-StatusLabel $profileInfo 'Site 045    (E:\ABC123X045-1.json)' 'Good'
 Set-StatusLabel $profileProblems '' ''
@@ -65,7 +65,6 @@ foreach ($b in $btnRunAll, $btnRunStep, $btnSetupRefresh, $btnLoadProfile, $btnN
 $btnGoToStep.Enabled = $true
 Save-ScreenShot 'setup'
 
-# --- Computer ---
 Select-GuidePage 'Computer'
 $nameCurrent.Text = 'SITE-PC-01'
 $photoLabel.Text = '<not set>'
@@ -80,7 +79,6 @@ Set-UpdateInfo '2 updates available' 'Warn' @(
 $btnInstallUpdates.Enabled = $true
 Save-ScreenShot 'computer'
 
-# --- Remote Access ---
 Select-GuidePage 'Remote Access'
 if ($lmiNote) { $lmiNote.Visible = $false }
 $combo.Enabled = $true
@@ -94,19 +92,18 @@ $bitLockerTimer.Enabled = $false
 Set-StatusLabel $bitLockerInfo 'Drive C: Encrypting (42%)' 'Warn'
 Save-ScreenShot 'remote-access'
 
-# --- Capture ---
 Select-GuidePage 'Capture'
 $list.Items.Clear()
 foreach ($f in @('E:\Acme AX-101 (-1234) (2026-08-13) (v6.1.0)', 'E:\Acme AX-101 (-1234) (2026-03-02) (v6.0.2)', 'E:\Globex GX-204 (-5678) (2025-11-20) (v5.9.1)')) { [void](Add-InstallerItem $f) }
 $list.Items[1].Installed = $true
 $list.SelectedIndex = 0
-$usbInfo.Text = 'Found installer(s) in 3 folder(s). Select one:'
+$usbInfo.Text = 'Found 3 installers. Select one:'
 Set-Text $txtRequest '2DB727C1'
 Save-ScreenShot 'capture'
 
-# --- Users ---
 Select-GuidePage 'Users'
 $userList.Items.Clear()
+Set-EmptyNote $userList ''
 foreach ($u in @(@('adoe', 'Alex Doe'), @('jsmith', 'Dr. Jamie Smith'), @('tlee', 'Taylor Lee'))) {
     [void]$userList.Items.Add([pscustomobject]@{ Name = $u[0]; FullName = $u[1]; Display = ('{0}    ({1})' -f $u[0], $u[1]) })
 }
@@ -115,16 +112,16 @@ Set-Text $userFirst 'Sam'
 Set-Text $userLast 'Rivera'
 Save-ScreenShot 'users'
 
-# --- Cleanup Tool ---
 Select-GuidePage 'Cleanup Tool'
 $dirtyList.Items.Clear(); $cleanList.Items.Clear()
+Set-EmptyNote $dirtyList ''
+Set-EmptyNote $cleanList ''
 [void]$dirtyList.Items.Add([pscustomobject]@{ Name = 'Capture v6.1.0'; Display = 'Capture v6.1.0' })
 [void]$cleanList.Items.Add([pscustomobject]@{ Name = 'Capture v6.0.2'; Display = 'Capture v6.0.2' })
 $dirtyList.SetSelected(0, $true)
 $btnClean.Enabled = $true
 Save-ScreenShot 'cleanup'
 
-# --- Summary ---
 Select-GuidePage 'Summary'
 $rows = @(
     @('Computer name', 'SITE-PC-01', $null), @('Service tag', 'ABC1234', $null), @('Model', 'Example Laptop 14', $null),
@@ -141,6 +138,7 @@ foreach ($r in $rows) {
     [void]$statusView.Items.Add($item)
 }
 $protocolView.Items.Clear()
+Set-EmptyNote $protocolView ''
 foreach ($p in @(,@('Example Study', 'Capture v6.1.0', '101', 'Yes'))) {
     $item = New-Object System.Windows.Forms.ListViewItem($p[0])
     foreach ($s in $p[1..3]) { [void]$item.SubItems.Add($s) }
@@ -149,12 +147,11 @@ foreach ($p in @(,@('Example Study', 'Capture v6.1.0', '101', 'Yes'))) {
 Set-Text $initialsBox 'AB'
 Save-ScreenShot 'summary'
 
-# --- Scripts ---
 Select-GuidePage 'Scripts'
 $states = @('On', 'On', 'Off')
 for ($i = 0; $i -lt $scriptRows.Count; $i++) {
     $row = $scriptRows[$i]; $state = $states[$i % 3]
-    Set-StatusLabel $row.State $state $(if ($state -eq 'On') { 'Good' } else { 'Bad' })
+    Set-StatusLabel $row.State $state $(if ($state -eq 'On') { 'Good' } else { 'Dim' })
     $row.Install.Enabled = $false
     $row.On.Enabled      = ($state -eq 'Off')
     $row.Off.Enabled     = ($state -eq 'On')
@@ -162,7 +159,7 @@ for ($i = 0; $i -lt $scriptRows.Count; $i++) {
 $scriptsNote.Visible = $false
 Save-ScreenShot 'scripts'
 
-# --- Standalone profile editor (DeployToolkit-ProfileEditor.exe uses this same form) ---
+# DeployToolkit-ProfileEditor.exe uses this same form.
 $dlg = New-ProfileEditor $null -Standalone
 $pe = $script:pe
 $dlg.Text = 'Site Profile Editor - ABC123X045-1.json'

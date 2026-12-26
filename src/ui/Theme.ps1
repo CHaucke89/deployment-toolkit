@@ -1,6 +1,4 @@
-# Light/dark theme. $script:Theme is the active palette; tabs use Set-StatusLabel (MainWindow.ps1) for status text
-# and Set-Role for anything else that isn't a default color.
-# The choice is saved in settings.json under the toolkit's ProgramData folder and applied when the window loads.
+# Light/dark theme. Tabs use Set-StatusLabel (MainWindow.ps1) for status text and Set-Role for other non-default colors.
 # Message boxes and file dialogs are drawn by Windows and keep the system look.
 
 $script:SettingsFile = Join-Path $script:DataDir 'settings.json'
@@ -12,20 +10,20 @@ $script:Themes = @{
     Light = @{
         Name = 'Light'; Dark = $false
         Back = C 243 244 246; Side = C 232 234 238; Surface = C 255 255 255
-        Input = C 255 255 255; Text = C 31 35 41; Dim = C 95 104 120
+        Input = C 255 255 255; Text = C 31 35 41; Dim = C 90 99 114
         Border = C 196 201 209; Line = C 214 217 223; Button = C 255 255 255
-        Hover = C 223 227 233; Accent = C 10 123 212; AccentHover = C 8 104 180
+        Hover = C 223 227 233; Accent = C 8 100 176; AccentHover = C 6 84 148
         AccentText = C 255 255 255; AccentDim = C 206 229 246; Good = C 21 128 61; Bad = C 198 40 40
         Warn = C 180 83 9; GoodBack = C 220 252 231; BadBack = C 254 226 226
-        WarnBack = C 254 243 199; Link = C 10 108 189
+        WarnBack = C 254 243 199; Link = C 8 104 180
     }
     Dark = @{
         Name = 'Dark'; Dark = $true
         Back = C 27 29 33; Side = C 20 21 24; Surface = C 38 41 47
-        Input = C 22 24 27; Text = C 230 232 235; Dim = C 139 147 161
+        Input = C 22 24 27; Text = C 230 232 235; Dim = C 158 166 179
         Border = C 58 63 71; Line = C 51 55 62; Button = C 43 47 53
         Hover = C 53 58 66; Accent = C 59 158 255; AccentHover = C 90 174 255
-        AccentText = C 11 18 32; AccentDim = C 28 58 96; Good = C 74 222 128; Bad = C 248 113 113
+        AccentText = C 11 18 32; AccentDim = C 20 48 82; Good = C 74 222 128; Bad = C 248 113 113
         Warn = C 251 191 36; GoodBack = C 23 58 38; BadBack = C 63 29 29
         WarnBack = C 61 47 16; Link = C 120 180 255
     }
@@ -55,7 +53,7 @@ $script:Theme = $script:Themes[(Get-ThemeSetting)]
 $script:ThemeHooks = New-Object System.Collections.Generic.List[scriptblock]
 function Add-ThemeHook([scriptblock]$Hook) { $script:ThemeHooks.Add($Hook) }
 
-# Dark scroll bars and title bar (Windows 10 1809+). Compiled on first use; older Windows just keeps the light ones.
+# Dark scroll bars, drop-downs and title bar (Windows 10 1809+). Compiled on first use; older Windows just keeps the light ones.
 function Set-NativeTheme($Control, [bool]$Dark, [bool]$TitleBar = $false) {
     # Light is the Windows default, so there is nothing to undo until Dark has been applied once.
     if (-not $Dark -and -not ('CdtThemeNative' -as [type])) { return }
@@ -73,8 +71,11 @@ function Set-NativeTheme($Control, [bool]$Dark, [bool]$TitleBar = $false) {
                 [void][CdtThemeNative]::DwmSetWindowAttribute($Control.Handle, 19, [ref]$on, 4)
             }
         } else {
-            $name = if ($Dark) { 'DarkMode_Explorer' } else { 'Explorer' }
-            [void][CdtThemeNative]::SetWindowTheme($Control.Handle, $name, $null)
+            $name = if (-not $Dark) { 'Explorer' } elseif ($Control -is [System.Windows.Forms.ComboBox]) { 'DarkMode_CFD' } else { 'DarkMode_Explorer' }
+            # An empty id list (which PowerShell makes of $null) turns the control's theme off. Detail lists want that:
+            # Windows' theme draws column lines through their empty space.
+            $ids = if ($Control -is [System.Windows.Forms.ListView]) { '' } else { [NullString]::Value }
+            [void][CdtThemeNative]::SetWindowTheme($Control.Handle, $name, $ids)
         }
     } catch { }
 }
@@ -86,9 +87,8 @@ function New-Brush($Color) { [System.Drawing.SolidBrush]::new($Color) }
 $script:CellFlags   = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix'
 $script:CenterFlags = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix'
 
-# ListViews are owner-drawn so the column headers match the palette (Windows always draws them light).
-# A ListView with the 'Status' role carries 'Good', 'Bad', 'Warn' or $null in each row's Tag, drawn as a dot in
-# column 0 and a badge holding column 2's text.
+# Owner-drawn because Windows always draws column headers light. In a 'Status' list, each row's Tag ('Good', 'Bad', 'Warn'
+# or $null) is drawn as a dot in column 0 and a badge holding column 2's text.
 function Initialize-ListViewTheme($ListView) {
     if ($ListView.OwnerDraw) { return }
     # A blank image list sets the row height.
@@ -176,6 +176,28 @@ function Initialize-ComboTheme($Combo) {
     })
 }
 
+# Windows would mark the selected row in its own blue.
+function Initialize-ListBoxTheme($List) {
+    if ($List.DrawMode -ne 'Normal') { return }
+    $List.DrawMode = 'OwnerDrawFixed'
+    $List.ItemHeight = Get-Scaled 18
+    $List.Add_DrawItem({
+        param($sender, $e)
+        if ($e.Index -lt 0) { return }
+        $t = $script:Theme
+        $selected = ($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0
+        $back = New-Brush $(if ($selected) { $t.Accent } else { $t.Input })
+        $e.Graphics.FillRectangle($back, $e.Bounds)
+        $back.Dispose()
+        $r = $e.Bounds
+        $r.X += Get-Scaled 2
+        $r.Width = [math]::Max($r.Width, $sender.HorizontalExtent)
+        $fore = if ($selected) { $t.AccentText } else { $t.Text }
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $sender.GetItemText($sender.Items[$e.Index]), $e.Font, $r, $fore, $script:CellFlags)
+        $e.DrawFocusRectangle()
+    })
+}
+
 # Applies the active palette to a control and all its children.
 function Set-ControlTheme($Control) {
     $t = $script:Theme
@@ -189,6 +211,12 @@ function Set-ControlTheme($Control) {
             # Update-Nav (Shell.ps1) sets the other colors after every theme change.
             $Control.FlatAppearance.BorderSize = 0
             $Control.FlatAppearance.MouseDownBackColor = $t.Hover
+        } elseif ($role -like 'Badge*') {
+            $Control.FlatAppearance.BorderSize = 0
+            $Control.BackColor = $t[$role.Substring(5) + 'Back']
+            $Control.ForeColor = $t[$role.Substring(5)]
+            $Control.FlatAppearance.MouseOverBackColor = $Control.BackColor
+            $Control.FlatAppearance.MouseDownBackColor = $Control.BackColor
         } elseif (-not $Control.Enabled) {
             $Control.BackColor = $t.Back
             $Control.ForeColor = $t.Dim
@@ -207,26 +235,19 @@ function Set-ControlTheme($Control) {
             $Control.FlatAppearance.MouseDownBackColor = $t.Border
         }
     } elseif ($Control -is [System.Windows.Forms.ButtonBase]) {
-        $Control.FlatStyle = 'Flat'
-        $Control.FlatAppearance.BorderColor = $t.Border
-        $Control.FlatAppearance.CheckedBackColor = $t.Input
         $Control.ResetBackColor()
         $Control.ForeColor = if ($role -eq 'Dim') { $t.Dim } else { $t.Text }
     } elseif ($Control -is [System.Windows.Forms.TextBoxBase] -or $Control -is [System.Windows.Forms.ListBox] -or
               $Control -is [System.Windows.Forms.ListView] -or $Control -is [System.Windows.Forms.ComboBox]) {
         $Control.BackColor = $t.Input
         $Control.ForeColor = $t.Text
-        if ($Control -is [System.Windows.Forms.ComboBox]) {
-            $Control.FlatStyle = 'Flat'
-            Initialize-ComboTheme $Control
-        }
-        else {
-            $Control.BorderStyle = 'FixedSingle'
-            Set-NativeTheme $Control $dark
-        }
+        if ($Control -is [System.Windows.Forms.ComboBox]) { Initialize-ComboTheme $Control }
+        else { $Control.BorderStyle = 'FixedSingle' }
+        Set-NativeTheme $Control $dark
         if ($Control -is [System.Windows.Forms.ListView]) {
             Initialize-ListViewTheme $Control
         }
+        if ($Control -is [System.Windows.Forms.ListBox]) { Initialize-ListBoxTheme $Control }
     } elseif ($Control -is [System.Windows.Forms.TabPage]) {
         $Control.UseVisualStyleBackColor = $false
         $Control.BackColor = $t.Back
@@ -246,10 +267,12 @@ function Set-ControlTheme($Control) {
             'Surface' { $Control.BackColor = $t.Surface }
             'Line'    { $Control.BackColor = $t.Line }
             'Accent'  { $Control.BackColor = $t.Accent }
+            'EmptyNote' { $Control.BackColor = $t.Input }
             'Badge*'  { $Control.BackColor = $t[$role.Substring(5) + 'Back']; $Control.ForeColor = $t[$role.Substring(5)] }
             default   { $Control.ResetBackColor() }
         }
-        if ($role -in 'Dim', 'Header') { $Control.ForeColor = $t.Dim }
+        if ($Control -is [System.Windows.Forms.FlowLayoutPanel]) { Set-NativeTheme $Control $dark }
+        if ($role -in 'Dim', 'Header', 'EmptyNote') { $Control.ForeColor = $t.Dim }
         elseif ($role -eq 'AccentText') { $Control.ForeColor = $t.Accent }
         elseif ($role -in 'Good', 'Bad', 'Warn') { $Control.ForeColor = $t[$role] }
         elseif ($role -notlike 'Badge*') { $Control.ForeColor = $t.Text }
@@ -284,17 +307,12 @@ function Set-Theme([string]$Name, [bool]$Save = $true) {
 
 # The 'Dark theme' check box. Set-Theme restyles $form, which is the editor window in Profile-Editor.ps1.
 function New-ThemeToggle($Parent, [int]$X, [int]$Y, [string]$Role) {
-    $c = New-Object System.Windows.Forms.CheckBox
-    $c.Text     = 'Dark theme'
-    $c.Location = New-Point $X $Y
-    $c.AutoSize = $true
-    $c.Checked  = $script:Theme.Dark
-    $c.TabStop  = $false
+    $c = New-CheckBox $Parent 'Dark theme' $X $Y
+    $c.Checked = $script:Theme.Dark
     if ($Role) { Set-Role $c $Role }
     $c.Add_CheckedChanged({
         $name = if ($this.Checked) { 'Dark' } else { 'Light' }
         if ($name -ne $script:Theme.Name) { Set-Theme $name }
     })
-    $Parent.Controls.Add($c)
     return $c
 }

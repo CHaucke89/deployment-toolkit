@@ -1,6 +1,5 @@
-# Background tasks: the work runs on its own runspace so the window stays responsive, and one timer on the UI
-# thread reports progress and finishes each task. A runspace can't see toolkit functions or $script: variables, so
-# pass the ones the work uses with -Functions and -Variables. Write-Log and control updates belong in OnTick/OnDone, which run on the UI thread.
+# Work runs on its own runspace, which can't see toolkit functions or $script: variables: pass them with -Functions and
+# -Variables. Write-Log and control updates belong in OnTick/OnDone, which run on the UI thread.
 
 $script:BackgroundTasks = New-Object System.Collections.ArrayList
 
@@ -110,7 +109,7 @@ $form.Add_FormClosing({
     param($sender, $e)
     $names = @($script:BackgroundTasks | Where-Object { $_.Name } | ForEach-Object { $_.Name })
     if ($names.Count -eq 0) { return }
-    if (Confirm-Message "Still running: $($names -join ', ').`nClose the toolkit anyway? This stops it before it finishes." 'Warning') {
+    if (Confirm-Message "Still running: $($names -join ', ').`nClose the toolkit anyway? This stops it before it finishes." 'Warning' -DefaultNo) {
         Write-Log "Closed while running: $($names -join ', ')" 'WARN'
     } else { $e.Cancel = $true }
 })

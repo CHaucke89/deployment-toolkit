@@ -1,5 +1,3 @@
-# Tab: Computer (computer name, Site Photographer password, date/time, Windows Update)
-
 $tabComputer = New-Page 'Computer' 0xE977
 
 # Restarts the computer; the toolkit opens again on the current page at the next sign-in (lib\Reopen.ps1).
@@ -215,6 +213,7 @@ function Set-UpdateInfo([string]$Text, [string]$State, [string[]]$Lines) {
     Set-StatusLabel $updateInfo $Text $State
     $updateList.Items.Clear()
     foreach ($l in $Lines) { if ($l) { [void]$updateList.Items.Add($l) } }
+    Update-ListExtent $updateList
 }
 
 $updateTick = {

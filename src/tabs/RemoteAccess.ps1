@@ -1,5 +1,3 @@
-# Tab: Remote Access (LogMeIn, Resolve MDM, BitLocker)
-
 $tabRemote = New-Page 'Remote Access' 0xE8AF
 
 $grpLmi = New-Section $tabRemote 'LogMeIn' 14 124
@@ -20,7 +18,8 @@ $btnLmi.Enabled = $false
 if ($sponsors.Count -eq 0) {
     $combo.Enabled = $false
     $lmiNote = New-Label $grpLmi '' 0 102 '' $script:PageWidth -Ellipsis
-    Set-StatusLabel $lmiNote "No sponsors available. CSV not found or empty: $CsvPath" 'Bad'
+    Set-StatusLabel $lmiNote 'No sponsors found. Put sponsors.csv next to DeployToolkit.exe and restart the toolkit.' 'Bad'
+    $script:LabelTip.SetToolTip($lmiNote, "Looked for $CsvPath")
 }
 
 $combo.Add_SelectedIndexChanged({ $btnLmi.Enabled = ($null -ne $combo.SelectedItem) })
@@ -59,8 +58,8 @@ $btnLmi.Add_Click({
         }
         $r = Get-ExitResult $s.Codes.Msi
         if (-not $r.Ok)    { Show-Message "LogMeIn installation failed (msiexec): $($r.Text)." 'Error' }
-        elseif ($r.Restart) { Show-Message "LogMeIn installed for $($s.Sponsor). A reboot is required to finish." 'Information' }
-        else               { Show-Message "All done! LogMeIn installed for $($s.Sponsor)." 'Information' }
+        elseif ($r.Restart) { Show-Message "LogMeIn installed for $($s.Sponsor). Restart to finish." 'Information' }
+        else               { Show-Message "LogMeIn installed for $($s.Sponsor)." 'Information' }
     })
 })
 

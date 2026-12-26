@@ -1,5 +1,3 @@
-# Tab: Scripts (helper scripts installed as scheduled tasks)
-
 $tabScripts = New-Page 'Scripts' 0xE943
 
 $rowsHeight = $script:HelperScripts.Count * 38
@@ -68,7 +66,7 @@ function Update-ScriptsTab {
         $state = $states[$row.Def.Task]
         $hasBat = [bool](Find-ScriptsFile $row.Def.Installer)
         if ($state -eq 'Not installed' -and -not $hasBat) { $missing = $true }
-        Set-StatusLabel $row.State $state $(if ($state -eq 'On') { 'Good' } else { 'Bad' })
+        Set-StatusLabel $row.State $state $(switch ($state) { 'On' { 'Good' } 'Off' { 'Dim' } default { 'Bad' } })
         $row.Install.Enabled = ($state -eq 'Not installed') -and $hasBat
         $row.On.Enabled      = ($state -eq 'Off')
         $row.Off.Enabled     = ($state -eq 'On')

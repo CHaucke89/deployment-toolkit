@@ -20,7 +20,6 @@ Set-StatusLabel $legendInstalled 'Installed on this computer' 'Good'
 $btnUsb = New-Button $grpInstallers 'Install Selected' 486 308 -Primary
 $btnUsb.Enabled = $false
 
-# Response code generator (replaces ResponseCodeGenerator.exe).
 $grpResponse = New-Section $tabUsb 'Response code' 370 62
 
 [void](New-Label $grpResponse 'Request code' 0 30 'Dim')
@@ -42,10 +41,8 @@ $lblTrainer = New-Label $grpTrainer '' 320 21 '' 298 36 -Ellipsis
 
 $script:usbScanned = $false
 
-# Marks list entries that are already installed (shown in green).
-# Study builds can share a version (such as several 'v6.1.0' installers), so an entry is matched by the folder name the
-# install was run from (the registry's InstallSource). Only versions installed without a recorded source
-# fall back to matching by version.
+# Marks installed entries (shown in green, with "Installed") by the folder they were installed from, since study builds can share a version.
+# Versions installed without a recorded source fall back to matching by version.
 function Update-InstalledMarks {
     $entries = @(Get-CaptureUninstallEntries)
     $sources = @(Get-CaptureSourceFolders $entries)
@@ -61,6 +58,7 @@ function Update-InstalledMarks {
 
 # Sets every entry's text, lines the details up in a column right of the longest label, and sizes the horizontal scrollbar.
 $script:detailLeft = 0
+$script:InstalledPrefix = 'Installed  -  '
 function Update-InstallerLabels {
     $labels = @(Get-InstallerLabels @($list.Items | ForEach-Object { $_.Folder }))
     $labelWidth = 0
@@ -72,7 +70,8 @@ function Update-InstallerLabels {
         $detailWidth = [math]::Max($detailWidth, [System.Windows.Forms.TextRenderer]::MeasureText($labels[$i].Detail, $list.Font).Width)
     }
     $script:detailLeft = $labelWidth + (Get-Scaled 16)
-    $list.HorizontalExtent = $script:detailLeft + $detailWidth + (Get-Scaled 12)
+    $prefixWidth = [System.Windows.Forms.TextRenderer]::MeasureText($script:InstalledPrefix, $list.Font).Width
+    $list.HorizontalExtent = $script:detailLeft + $prefixWidth + $detailWidth + (Get-Scaled 12)
     $list.Invalidate()
 }
 
@@ -93,7 +92,9 @@ $list.Add_DrawItem({
     [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $item.Display, $e.Font, $bounds, $color, $flags)
     $bounds.X += $script:detailLeft
     $dim = if ($selected) { $t.AccentDim } else { $t.Dim }
-    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $item.Detail, $e.Font, $bounds, $dim, $flags)
+    $detail = if ($item.Installed) { $script:InstalledPrefix + $item.Detail } else { $item.Detail }
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $detail, $e.Font, $bounds, $dim, $flags)
+    $e.DrawFocusRectangle()
 })
 function Invoke-UsbScan {
     $script:usbScanned = $true
@@ -137,7 +138,8 @@ function Invoke-UsbScan {
 
     foreach ($f in ($found | Sort-Object)) { [void](Add-InstallerItem $f) }
     Update-InstalledMarks
-    Set-StatusLabel $usbInfo ('Found installer(s) in {0} folder(s). Select one:' -f $found.Count) ''
+    $noun = if ($found.Count -eq 1) { 'installer' } else { 'installers' }
+    Set-StatusLabel $usbInfo ('Found {0} {1}. Select one:' -f $found.Count, $noun) ''
 }
 
 # Adds an installer folder (one containing setup.exe) to the list unless it is already there; returns its item.
@@ -156,7 +158,7 @@ $btnBrowse.Add_Click({
     $dlg.Filter = 'Capture installer (setup.exe)|setup.exe|Programs (*.exe)|*.exe'
     if ($dlg.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) { return }
     if ((Split-Path -Leaf $dlg.FileName) -ne 'setup.exe') {
-        Show-Message "Please select the installer's setup.exe." 'Warning'
+        Show-Message "Select the installer's setup.exe." 'Warning'
         return
     }
     $item = Add-InstallerItem (Split-Path -Parent $dlg.FileName)
@@ -295,11 +297,11 @@ $btnUsb.Add_Click({
         $copied = if ($login) { ' Trainer login copied.' } else { '' }
         if ($r.Restart) {
             Set-StatusLabel $usbInfo "Installed '$name'. Restart to finish.$copied" 'Warn'
-            Show-Message "Installation completed. A reboot is required to finish.$(Format-TrainerCopied $login)" 'Information'
+            Show-Message "Capture is installed. Restart to finish.$(Format-TrainerCopied $login)" 'Information'
         } else {
             Set-StatusLabel $usbInfo "Installed '$name'.$copied" 'Good'
             Write-Log "Installation completed successfully: $name"
-            if (Confirm-Message "Installation completed successfully.$(Format-TrainerCopied $login)`n`nOpen Capture and fill in the trainer login now?" 'Information') {
+            if (Confirm-Message "Capture is installed.$(Format-TrainerCopied $login)`n`nOpen Capture and fill in the trainer login now?" 'Information') {
                 Start-CaptureSignIn (Get-InstallerVersion $folder)
             }
         }
@@ -318,10 +320,8 @@ function Get-ResponseCode([string]$request) {
 
 $txtRequest.Add_TextChanged({ $txtResponse.Text = Get-ResponseCode $txtRequest.Text.Trim() })
 
-# Auto-fill: Capture connects to the named pipe "CapturePipe", writes the request code as one
-# line and reads the response code back as one line. Serve that pipe from a background runspace while the
-# toolkit is open. The toolkit runs elevated, so the pipe gets an explicit DACL; with the default one the
-# non-elevated Capture process can't open it for writing.
+# Capture connects to the named pipe "CapturePipe", writes the request code as one line and reads the response back as one.
+# The toolkit runs elevated, so without an explicit DACL the non-elevated Capture process can't open the pipe for writing.
 $script:rcgShared = [hashtable]::Synchronized(@{ Stop = $false; State = 'Starting'; Request = $null; Seq = 0 })
 $rcgListener = {
     param($shared, [string]$computeText)

@@ -20,8 +20,7 @@ function Get-CaptureVersions {
 # Files the cleanup must never delete, wherever they sit under Databases.
 $script:CaptureProtectedFiles = @('Registered_Users.sdf')
 
-# Deletes everything under $Dir except protected files. A folder is removed whole only when nothing
-# protected lives anywhere inside it; otherwise it is emptied around the protected files.
+# Deletes everything under $Dir except protected files and the folders that hold them.
 # Windows PowerShell 5.1 ignores -Exclude with -LiteralPath, so protected names are looked up with -Filter instead.
 function Remove-CaptureDataExceptProtected([string]$Dir) {
     foreach ($item in @(Get-ChildItem -LiteralPath $Dir -Force)) {
@@ -86,9 +85,8 @@ function Get-CaptureInstalls {
         })
 }
 
-# Capture entries in Programs and Features (Get-UninstallEntries, Status.ps1). Name is 'Capture v6.1.0';
-# Source is the folder the installer ran from (e.g. 'D:\Example Study (v6.1.0) Part 1\'), which tells apart study
-# builds of the same version. Source is empty when the installer did not record one.
+# Capture entries in Programs and Features. Name is 'Capture v6.1.0'; Source is the folder the installer
+# ran from (empty when not recorded), which tells apart study builds of the same version.
 function Get-CaptureUninstallEntries {
     return @(Get-UninstallEntries | Where-Object { $_.Name -like 'Capture v*' })
 }
@@ -109,10 +107,8 @@ function Get-InstallerVersion([string]$Folder) {
     return $null
 }
 
-# Installer list text for each folder, in order: Label and a dimmed Detail. 'Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 1'
-# has the label 'Acme-1234 (v6.1.0)': the words before the first one with a digit (the protocol), then the billing code and
-# version. Its detail is the folder name, or the path when that name is listed twice. A name without those parts is its
-# own label, with the path as detail.
+# 'Acme AX-101 (-1234) (v6.1.0) Part 1' -> Label 'Acme-1234 (v6.1.0)': words before the first with a digit, code, version.
+# Detail is the folder name, or its path when the name is listed twice or doesn't parse (it is then its own Label).
 function Get-InstallerLabels([string[]]$Folders) {
     $rows = @(foreach ($folder in $Folders) {
         $name = Split-Path -Leaf $folder
@@ -132,8 +128,7 @@ function Get-InstallerLabels([string[]]$Folders) {
     }
 }
 
-# Copies Registered_Users.sdf from the first listed version that has one to the versions that have none,
-# so every version knows the site's users. An existing Registered_Users.sdf is never overwritten.
+# Copies Registered_Users.sdf from the first version that has one to those with none, never overwriting an existing one.
 # Returns the names of the versions it copied to.
 function Copy-RegisteredUsers([string[]]$VersionNames) {
     $files  = @($VersionNames | ForEach-Object { Join-Path $script:CaptureDataRoot "$_\Databases\Registered_Users.sdf" })

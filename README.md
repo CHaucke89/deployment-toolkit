@@ -42,12 +42,12 @@ This is a public, generic copy of a private repository. Company and product name
 
 ### Runtime (using the script or EXE)
 
-- Windows with Windows PowerShell 5.1 (required: the Computer, Users and Cleanup tabs use the `LocalAccounts` cmdlets such as `Set-LocalUser` / `Get-LocalGroupMember`).
+- Windows with Windows PowerShell 5.1 (required: the Computer, Users and Cleanup Tool pages use the `LocalAccounts` cmdlets such as `Set-LocalUser` / `Get-LocalGroupMember`).
 - Administrator rights. The script relaunches itself elevated; the EXE asks for admin through UAC when it starts.
 - Network access to download LogMeIn MSI.
-- Optional: `sponsors.csv` next to script/EXE (needed for LogMeIn on the Remote Access tab unless one was embedded at build time).
+- Optional: `sponsors.csv` next to script/EXE (needed for LogMeIn on the Remote Access page unless one was embedded at build time).
 - Optional: a `Scripts` folder next to script/EXE for the helper scripts and Resolve MDM (see [Scripts Folder](#scripts-folder)).
-- Optional: a site profile (`<computer name>.json`) next to script/EXE or at the root of a USB drive, for the Setup page (see [Setup Tab](#setup-tab)).
+- Optional: a site profile (`<computer name>.json`) next to script/EXE or at the root of a USB drive, for the Setup page (see [Setup Page](#setup-page)).
 
 ### Local EXE Build
 
@@ -72,7 +72,7 @@ Behavior:
 
 ## Scripts Folder
 
-The Scripts tab (helper scripts) and the Remote Access tab (Resolve MDM) use these files. They are not in this repo. The toolkit looks in a `Scripts` folder next to the script/EXE first, then in `C:\tools\Setup_Tool\Scripts` (the old Setup Tool location). Buttons are greyed out when a file is missing.
+The Scripts page (helper scripts) and the Remote Access page (Resolve MDM) use these files. They are not in this repo. The toolkit looks in a `Scripts` folder next to the script/EXE first, then in `C:\tools\Setup_Tool\Scripts` (the old Setup Tool location). Buttons are greyed out when a file is missing.
 
 ```text
 Scripts\
@@ -100,7 +100,7 @@ Notes:
 
 - The script self-elevates to admin when needed.
 - The custom window/taskbar icon only appears in the EXE; the script shows the standard PowerShell icon.
-- Capture installers run with the silent switches `/S /v/qn`. They are no longer editable in the window; pass `-SilentArgs` when running the script to override them.
+- Capture installers run with the silent switches `/S /v/qn`. Pass `-SilentArgs` when running the script to override them.
 - `-StartPage 'Computer'` (any sidebar page name) opens the toolkit on that page. The toolkit uses it to reopen itself after a restart.
 
 ## Build EXE Locally
@@ -163,9 +163,16 @@ Workflow: `.github/workflows/secret-scan.yml`
 
 ## How the Toolkit Works
 
-### Setup Tab
+### Setup Page
 
-The first page. It reads a site profile from the toolkit's folder or else the root of a USB drive (**Load Profile...** picks one anywhere). Profiles are saved as the computer name (`ABC123X045-1.json`), so one drive can hold every laptop's; the page uses the one named after this computer (or its pending new name), else an older `site-profile.json`, else the only `<code>X<site>-<laptop>.json` it finds, and asks for **Load Profile...** when there are several. It lists each step the profile asks for with **DONE** or **TO DO** for this computer. **New Profile** and **Edit Profile** open a form (`ui\ProfileEditor.ps1`) that writes the file, so nobody edits JSON by hand: the computer name comes from the study billing code, site number and laptop number (`<code>X<site>-<laptop>`, 1 unless it is a replacement), time zones, sponsors and scripts are picked from lists, and **Scan USB** lists installer folders. **Go to Page** (or double-clicking a step) opens the page that does it. The page checks again each time it is opened. Every field is optional:
+The first page. It reads a site profile and lists each step the profile asks for with **DONE** or **TO DO** for this computer. The page checks again each time it is opened.
+
+- Finding a profile: it looks in the toolkit's folder, then in the root of a USB drive. Profiles are saved as the computer name (`ABC123X045-1.json`), so one drive can hold every laptop's.
+- Several profiles: it uses the one named after this computer (or its pending new name), else an older `site-profile.json`, else the only `<code>X<site>-<laptop>.json`. When that leaves more than one, it asks for **Load Profile...**, which picks a file anywhere.
+- **New Profile** and **Edit Profile** open a form (`ui\ProfileEditor.ps1`) that writes the file, so nobody edits JSON by hand. The computer name is built from the study billing code, site number and laptop number (`<code>X<site>-<laptop>`, 1 unless it is a replacement). Time zones, sponsors and scripts are picked from lists, and **Scan USB** lists installer folders.
+- **Go to Page** (or double-clicking a step) opens the page that does it.
+
+Every field in the profile is optional:
 
 ```json
 {
@@ -211,7 +218,7 @@ When the run finishes it says how far it got. If a step needs a restart (a renam
 
 If a Capture step succeeded and no restart is needed, the finish message also offers to open Capture and fill in the trainer login (see **Sign In as Trainer** below).
 
-### Computer Tab
+### Computer Page
 
 - Computer name: shows the current name, validates the new one (1-15 letters, digits or hyphens; no leading/trailing hyphen; not only digits), renames via `Rename-Computer` as soon as you click, then offers to restart.
 - Site Photographer password: the entered password is normalized (symbols, spaces and numbers removed, letters lower-cased); the account is set to never expire and the user cannot change the password.
@@ -219,34 +226,34 @@ If a Capture step succeeded and no restart is needed, the finish message also of
 - Windows Update: **Check for Updates** searches for updates in the background using the Windows Update Agent API and shows the result (up to date, updates available, or the error) with the update titles in a list below. When updates are found, **Install** downloads and installs them in the background, then lists each update as installed, failed or skipped and offers to restart if needed. Updates that need user input (their own prompts) are skipped.
 - Restart: before either restart, the toolkit registers a one-shot scheduled task (`DeployToolkit Reopen`, run at the next sign-in of the same Windows user with highest privileges) that opens it again on the same page with `-StartPage`. Every start removes the task, so it runs only once. A Run/RunOnce key can't be used because Windows doesn't start elevated programs from it.
 
-### Remote Access Tab
+### Remote Access Page
 
 - LogMeIn: shows whether LogMeIn is installed, loads the sponsor list from CSV, downloads the latest `logmein.msi` via `curl.exe` and installs it silently with the selected `DEPLOYID` using `msiexec.exe`. Asks first if LogMeIn is already installed.
 - Resolve MDM: shows the enrollment status and enrolls with `Provisioning.ppkg` (`Install-ProvisioningPackage`).
-- BitLocker Encryption Status: shows whether the system drive is encrypted (green), encrypting or decrypting with the percentage done (amber, refreshed every 10 seconds while the tab is open), or not encrypted / missing a recovery key (red).
+- BitLocker Encryption Status: shows whether the system drive is encrypted (green), encrypting or decrypting with the percentage done (amber, refreshed every 10 seconds while the page is open), encrypted with protection off or no recovery key (amber), or not encrypted (red).
 
-### Capture Tab
+### Capture Page
 
-- Scans attached USB drives for folders containing `setup.exe`. The scan runs automatically the first time the tab is opened, can be cancelled, and can be repeated with **Scan USB**.
+- Scans attached USB drives for folders containing `setup.exe`. The scan runs automatically the first time the page is opened, can be cancelled, and can be repeated with **Scan USB**.
 - **Browse...** picks a `setup.exe` from anywhere (another folder, network share or drive) when none is on the USB drive, and adds its folder to the list. A new USB scan clears browsed entries.
 - Lists each installer as `<sponsor>-<billing code> (<Capture version>)`, read from its folder name: `Acme AX-101 (-1234) (2026-08-13) (v6.1.0) Part 1` shows as `Acme-1234 (v6.1.0)`. The sponsor is every word before the first one with a digit (the protocol number), and the billing code is the 4 digits after a dash in parentheses. The folder name is shown dimmed to the right (its full path when the same folder name is listed twice). A folder name without those parts shows in full, with its path dimmed.
 - Lets you choose the installer folder; it runs silently with `/S /v/qn`.
 - Response code generator (replaces `ResponseCodeGenerator.exe`): type the 8-character request code into **Request code** and the **Response code** box fills in (this public copy uses a placeholder calculation). While the toolkit is open, it also answers Capture's requests on the `CapturePipe` named pipe and fills in the request code automatically; the label beside the boxes shows whether auto-fill is ready.
-- Installers that are already installed show in green (a legend under the list explains the colors). An installer is matched by its folder name against the folder each installed Capture was installed from (the `InstallSource` recorded in Programs and Features), so study builds of the same version are told apart. For an installed version with no recorded source, it falls back to matching the version: from the installer's folder name or path (for example `v3.6.0`), else from `setup.exe`'s product version, against `C:\Program Files (x86)\Example Imaging Inc\Capture v*`.
+- Installers that are already installed show in green with the word "Installed" (a legend under the list explains the colors). An installer is matched by its folder name against the folder each installed Capture was installed from (the `InstallSource` recorded in Programs and Features), so study builds of the same version are told apart. For an installed version with no recorded source, it falls back to matching the version: from the installer's folder name or path (for example `v3.6.0`), else from `setup.exe`'s product version, against `C:\Program Files (x86)\Example Imaging Inc\Capture v*`.
 - Asks first if a version of Capture is already installed.
 - **Sign In as Trainer** opens Capture (the version just installed, else the newest; an open one is reused) and, with UI Automation, presses its **setup** button (`btnSetup`), types the trainer login into the username box (`txtUser`) and puts the cursor in the password box (`pwdPassword`). It never fills in the password. It waits up to 90 seconds in the background; if the sign-in page doesn't appear, it says so and the login stays on the clipboard for Ctrl+V. Capture is started from the toolkit, so it runs as administrator, as it does from the Cleanup Tool.
 - Runs the installer in the background, so the rest of the toolkit stays usable. The text beside **Browse...** shows a running timer, then the result; a message reports success, reboot-required codes or the exit code. After a successful install, the trainer login for Capture's first sign-in (`<computer name>\trainer`, using the computer's current name) is copied to the clipboard and the message says so. **Copy Trainer Login**, under the response code, copies it again in case that copy failed or was overwritten. When no restart is needed, the success message also offers to open Capture and fill in the login. **Scan USB**, **Browse...** and **Install Selected** wait until it finishes, as do the Cleanup Tool's **Clean** and **Set Site IDs**. Another install (LogMeIn, Resolve MDM, Scripts, Windows Update) can't start until it is done, and closing the toolkit asks first.
 
-### Users Tab
+### Users Page
 
 - Create site user: first name, last name and optional prefix. The username fills in as first initial + last name (letters only, lower case) and can be edited. The temporary password defaults to `Example1`. The user is added to the local `SSCT` group (created if missing) and must change the password at first sign-in.
-- If every installed protocol uses SSO, the tab warns that local users are usually not needed and asks before creating one.
+- If every installed protocol uses SSO, the page warns that local users are usually not needed and asks before creating one.
 - Lists the local users in the `SSCT` group. Reset Password sets a new temporary password (expired, so it must be changed at next sign-in); Change Name sets the full name.
 - Delete User removes the selected Windows account after a Yes/No that names it. This is the only place the toolkit deletes a user. `Site Photographer`, `SharedAdmin`, `Administrator` and the signed-in account cannot be deleted.
 - Create SharedAdmin Account asks for a password, then creates `SharedAdmin` (password never expires, user cannot change it) in the local Administrators group.
-- Passwords are never stored on disk.
+- Site user and `SharedAdmin` passwords are never stored on disk. The `Site Photographer` password is stored encrypted in `C:\ProgramData\DeploymentToolkit\Private\photographer.dat`, and in plain text in any site profile that sets it.
 
-### Cleanup Tool Tab
+### Cleanup Tool Page
 
 Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not included in this repo), like the Users, Remote Access and Summary features.
 
@@ -256,11 +263,11 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 - Finally sets every local `SSCT` group member to change password at next logon. If that step fails, it reports that the databases were cleaned but the passwords were not expired.
 - **Set Site IDs** opens every installed version in turn so its Site ID can be set. First it copies `Registered_Users.sdf` from the first version that has one to versions that have none; an existing `Registered_Users.sdf` is never overwritten.
 
-### Summary Tab
+### Summary Page
 
-- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is CHECK, unless every installed protocol uses SSO: then the row reads "N/A - SSO only" and is OK. Refreshes each time the tab is opened, at launch, and when you leave another page (at most every 10 seconds).
-- Double-clicking a check opens the page that fixes it (BitLocker, LogMeIn and Resolve MDM: Remote Access; Capture; Site users: Users); double-clicking a protocol opens the Cleanup Tool for Set Site IDs.
-- The same checks put a dot next to Remote Access, Capture, Users and Cleanup Tool in the sidebar, colored by the page's worst check (a protocol with no Site ID makes the Cleanup Tool amber).
+- Shows computer name, service tag, model, date and time, time zone, Wi-Fi, BitLocker, LogMeIn, Resolve MDM, installed Capture versions and the number of site users, with an OK, CHECK or ACTION tag on each status. No site users is CHECK, unless every installed protocol uses SSO: then the row reads "N/A - SSO only" and is OK. Refreshes each time the page is opened, at launch, and when you leave another page (at most every 10 seconds).
+- Double-clicking a check, or selecting it and pressing Enter, opens the page that fixes it (Computer name, Date and time and Time zone: Computer; BitLocker, LogMeIn and Resolve MDM: Remote Access; Capture; Site users: Users). Service tag, Model and Wi-Fi have no page. A protocol opens the Cleanup Tool for Set Site IDs.
+- The same checks put a dot next to Remote Access, Capture, Users and Cleanup Tool in the sidebar, colored by the page's worst check (a protocol with no Site ID, or a version that needs cleanup, makes the Cleanup Tool amber). Hovering over the page says what the color means.
 - Lists installed protocols with their version, SSO use, and the Site ID last logged by Capture (`C:\ProgramData\ExampleImaging\DiagLib`). A cleaned version shows "Not set" until its Site ID is set again.
 - **Save Report** (technician initials required) saves a JPG picture of the window plus a `.txt` with the same name, containing every check, the protocols, initials and comments, and a copy of the toolkit log (`.log`, see [Log File](#log-file)).
 - **Open Log Folder** opens the toolkit's log folder (see [Log File](#log-file)).
@@ -281,7 +288,7 @@ When the EXE starts (not `dev` builds or script runs), it reads the latest versi
 
 Every run appends to one rolling log per computer: `C:\ProgramData\DeploymentToolkit\Logs\DeployToolkit.log`. Each line is timestamped and shows a level (`INFO`, `WARN`, `ERROR`). The log records when the toolkit starts (version, computer name, Windows user) and closes, every message the toolkit shows, every external program it runs (command line, exit code and duration), and changes that show no message (time zone, user full name, scripts turned on or off, auto-filled response codes). Passwords are written as `****`. When the log passes 5 MB it is renamed to `DeployToolkit.1.log` (replacing the previous one) and a new `DeployToolkit.log` starts. The folder is outside `C:\ProgramData\ExampleImaging`, so the Cleanup Tool never deletes it.
 
-### Scripts Tab
+### Scripts Page
 
 - For the Reboot script (`RebootShutdown` task), BGInfo (`BginfoDesktop`) and the Windows Update script (`WindowsUpdate`), shows On/Off/Not installed and offers Install, Turn On and Turn Off.
 - Installers come from the Scripts folder (see [Scripts Folder](#scripts-folder)).
@@ -291,7 +298,7 @@ Every run appends to one rolling log per computer: `C:\ProgramData\DeploymentToo
 - No sponsors shown:
   - Check `sponsors.csv` exists and has `Sponsor,DeployID` headers.
 - Build fails on module install:
-  - Ensure internet access and PSGallery availability.
+  - Check the internet connection and that the PowerShell Gallery is reachable.
 - Build fails mentioning the icon:
   - Confirm `assets\toolkit.ico` exists next to `Build-Toolkit-Exe.ps1`.
 - Build fails with "is not a valid version":

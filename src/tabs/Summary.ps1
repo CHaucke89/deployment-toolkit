@@ -1,11 +1,9 @@
-# Tab: Summary (machine status, installed protocols, QC report)
-
 $tabSummary = New-Page 'Summary' 0xE9D9
 
 $grpChecks = New-Section $tabSummary 'Checks' 14 290
 $statusView = New-ListView $grpChecks 264 @(@('Check', 170), @('Result', 340), @('Status', 90))
 Set-Role $statusView 'Status'
-$checksHint = New-Label $grpChecks 'Double-click a row to open its page' 0 0 'Dim'
+$checksHint = New-Label $grpChecks "Double-click or press Enter to open a row's page, if it has one" 0 0 'Dim'
 # The page isn't on the form yet, so set the font it will inherit before measuring.
 $checksHint.Font = $script:UiFont
 $checksHint.Left = (Get-Scaled $script:PageWidth) - $checksHint.PreferredWidth
@@ -34,11 +32,17 @@ Set-EnterButton $initialsBox $btnReport
 
 $script:BadgeText = @{ Good = 'OK'; Warn = 'CHECK'; Bad = 'ACTION' }
 $script:PageStates = @{}
+$script:PageStateTips = @{ Good = 'Done'; Warn = 'Worth a look: see the Summary page'; Bad = 'Needs fixing: see the Summary page' }
 
-# Colors the sidebar dots (Shell.ps1) from the latest check.
+# Colors the sidebar dots (Shell.ps1) from the latest check, with what the color means as a tooltip.
 function Set-PageStates([hashtable]$States) {
     $script:PageStates = $States
-    foreach ($b in $script:NavButtons) { $b.Invalidate() }
+    foreach ($b in $script:NavButtons) {
+        $tip = [string]$script:PageStateTips[[string]$States[$b.Tag.Page.Text]]
+        $script:LabelTip.SetToolTip($b, $tip)
+        $b.AccessibleDescription = $tip
+        $b.Invalidate()
+    }
 }
 
 # Gathers everything on a background task; reading BitLocker, Wi-Fi and the users can take several seconds.
@@ -50,6 +54,7 @@ $summaryWork = {
     $State.InstallCount = $installs.Count
     $State.UserCount    = $users.Count
     $State.Protocols    = @(Get-CaptureProtocols -WithSiteId)
+    $State.DirtyCount   = @(Get-CaptureVersions | Where-Object { $_.Dirty }).Count
     $State.Rows = [ordered]@{
         'Computer name'    = $env:COMPUTERNAME
         'Service tag'      = $info.ServiceTag
@@ -75,6 +80,7 @@ function Update-Summary {
     $btnReport.Enabled = $false
     $statusView.Items.Clear()
     $protocolView.Items.Clear()
+    Set-EmptyNote $protocolView ''
     Add-StatusRow 'Checking...' 'Checking this computer...' ''
     $script:summaryTask = Start-BackgroundTask -Work $summaryWork `
         -Functions 'Get-MachineInfo', 'Get-CaptureInstalls', 'Get-SiteUsers', 'Get-WifiStatus', 'Get-BitLockerSummary',
@@ -109,7 +115,8 @@ function Update-Summary {
             foreach ($p in $Task.State.Protocols) {
                 Add-ListRow $protocolView @($p.Protocol, $p.Version, $(if ($p.SiteID) { $p.SiteID } else { 'Not set' }), $(if ($p.SSO) { 'Yes' } else { 'No' }))
             }
-            Set-PageStates (Get-PageStates $states $Task.State.Protocols)
+            if (-not $protocolView.Items.Count) { Set-EmptyNote $protocolView 'No protocols installed.' }
+            Set-PageStates (Get-PageStates $states $Task.State.Protocols $Task.State.DirtyCount)
         }
 }
 
@@ -138,11 +145,11 @@ $btnLogFolder.Add_Click({
 })
 
 # Opens the page that fixes a check (Status.ps1's CheckPages); a protocol row opens the Cleanup Tool for its Site ID.
-$statusView.Add_DoubleClick({
+$statusView.Add_ItemActivate({
     $item = $statusView.SelectedItems | Select-Object -First 1
     if ($item -and $script:CheckPages[$item.Text]) { [void](Select-Page $script:CheckPages[$item.Text]) }
 })
-$protocolView.Add_DoubleClick({ [void](Select-Page $script:SiteIdPage) })
+$protocolView.Add_ItemActivate({ [void](Select-Page $script:SiteIdPage) })
 
 # The Summary checks again each time it opens. The sidebar dots come from the same check, so it also runs at
 # launch and, at most every 10 seconds, when leaving another page, to catch what was just fixed there.

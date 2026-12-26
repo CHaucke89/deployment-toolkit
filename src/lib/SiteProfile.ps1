@@ -60,7 +60,8 @@ function Split-StudyComputerName([string]$Name) {
 function ConvertFrom-SiteProfile([string]$Json, [string]$Serial, [string[]]$TimeZoneIds, [string[]]$Sponsors, [string[]]$Scripts) {
     $problems = New-Object System.Collections.Generic.List[string]
     try { $raw = $Json | ConvertFrom-Json -ErrorAction Stop }
-    catch { return [pscustomobject]@{ Profile = $null; Problems = @("Not valid JSON: $($_.Exception.Message)") } }
+    # The parser's own message can quote the file, password included, and problems are logged.
+    catch { return [pscustomobject]@{ Profile = $null; Problems = @('Not valid JSON. Check for a missing comma, quote or bracket.') } }
     if ($raw -isnot [System.Management.Automation.PSCustomObject]) { return [pscustomobject]@{ Profile = $null; Problems = @('Expected { ... } at the top of the file') } }
 
     $known = 'Site', 'ComputerName', 'PhotographerPassword', 'TimeZone', 'Sponsor', 'Installers', 'Users', 'Scripts', 'ResolveMdm'

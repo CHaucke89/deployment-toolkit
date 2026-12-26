@@ -112,11 +112,7 @@ function New-ProfileEditor($Fields, [switch]$Standalone) {
         $sx += 156
     }
 
-    $pe.Mdm = New-Object System.Windows.Forms.CheckBox
-    $pe.Mdm.Text     = 'Enroll in Resolve MDM'
-    $pe.Mdm.AutoSize = $true
-    $pe.Mdm.Location = New-Point $x 512
-    $dlg.Controls.Add($pe.Mdm)
+    $pe.Mdm = New-CheckBox $dlg 'Enroll in Resolve MDM' $x 512
 
     [void](New-Panel $dlg 'Line' 0 541 600 1)
     $pe.Save = New-Button $dlg 'Save...' 340 552 116 -Primary
@@ -196,11 +192,7 @@ function Add-ProfileInstallers([string[]]$Names, [bool]$Checked, [string]$NoneTe
     foreach ($n in $Names) {
         $box = @($list.Controls | Where-Object { $_.Text -eq $n })[0]
         if (-not $box) {
-            $box = New-Object System.Windows.Forms.CheckBox
-            $box.Text = $n
-            $box.AutoSize = $true
-            $box.UseMnemonic = $false
-            $list.Controls.Add($box)
+            $box = New-CheckBox $list $n 0 0
             Set-ControlTheme $box
         }
         if ($Checked) { $box.Checked = $true }

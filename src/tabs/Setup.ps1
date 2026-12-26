@@ -192,8 +192,7 @@ function Get-SetupSecrets {
     return @($script:SetupSteps | Where-Object { $_.Kind -eq 'Photographer' } | ForEach-Object { $_.Target })
 }
 
-# Runs the steps at $Indexes (into $script:SetupSteps) one after another on one background task (lib\SetupRun.ps1),
-# stopping at the first that fails. Each row shows its result; a restart is offered at the end if any step needs one.
+# Runs the steps at $Indexes on one background task (lib\SetupRun.ps1), stopping at the first that fails.
 # -All marks a Run All, which may restart the computer mid-run and carry on after sign-in.
 function Start-SetupRun([int[]]$Indexes, [switch]$All) {
     if (-not (Test-InstallerFree)) { return }
@@ -239,7 +238,11 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
             $step = $script:SetupSteps[$s.Indexes[$failed[0]]]
             $text = "Setup stopped at $($step.Step) ($($step.Target)):`n$($s.Results[$failed[0]].Text)"
             $icon = 'Warning'
-        } else { $text = "Setup finished: $($s.Results.Count) step(s) done."; $icon = 'Information' }
+        } else {
+            $noun = if ($s.Results.Count -eq 1) { 'step' } else { 'steps' }
+            $text = "Setup finished: $($s.Results.Count) $noun done."
+            $icon = 'Information'
+        }
         $text += Format-TrainerCopied $s.TrainerLogin
         if ($s.TrainerLogin -and -not $failed.Count -and -not $Task.Error -and -not $s.Restart) {
             Write-Log $text
@@ -286,7 +289,8 @@ function Show-SetupRunProgress($Task) {
 $btnRunAll.Add_Click({
     $todo = @(Get-SetupTodo)
     if (-not $todo.Count) { return }
-    $text = "Run $($todo.Count) step(s) now? Installs run one after another and can take a while.`nSteps already done are skipped."
+    $noun = if ($todo.Count -eq 1) { 'step' } else { 'steps' }
+    $text = "Run $($todo.Count) $noun now? Installs run one after another and can take a while.`nSteps already done are skipped."
     if (@($todo | Where-Object { $script:SetupSteps[$_].Kind -eq 'Restart' }).Count) {
         $text += "`n`nThe computer restarts after the rename. Sign in again and Setup carries on by itself."
     }

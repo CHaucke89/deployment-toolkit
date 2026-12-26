@@ -1,5 +1,4 @@
-# Window frame around the pages: header with the computer name, sidebar navigation, status bar and theme toggle.
-# Loaded after the tabs so it can list every page. The sidebar drives $tabs, whose own tab strip is cut off.
+# Window frame: header, sidebar, status bar and theme toggle. Loaded after the tabs so it can list every page.
 # The frame sizes live in MainWindow.ps1 so the tabs can lay out against $script:PageSize.
 
 # 100% pixels, like $script:PageSize; positions read back from controls are screen pixels.
@@ -54,7 +53,7 @@ if ($isExe -and $verText -ne 'dev') { Start-ReleaseWatch }
 
 # Pre-flight badge (lib\Preflight.ps1): what is missing before a setup starts. Clicking it lists each item and
 # opens the page that fixes it.
-$hdrPreflight = New-Label $header '' 0 15 'BadgeGood'
+$hdrPreflight = New-Button $header '' 0 15 100
 $hdrPreflight.Visible = $false
 $hdrPreflight.Cursor  = [System.Windows.Forms.Cursors]::Hand
 $preflightTip  = New-Object System.Windows.Forms.ToolTip
@@ -71,7 +70,7 @@ function Update-HeaderRight {
         $hdrUpdate.Top  = Get-Scaled 16
         $right = $hdrUpdate.Left - (Get-Scaled 12)
     }
-    $hdrPreflight.Left = $right - $hdrPreflight.PreferredWidth
+    $hdrPreflight.Left = $right - $hdrPreflight.Width
 }
 
 function Start-Preflight {
@@ -102,6 +101,9 @@ function Show-PreflightResult([object[]]$Issues) {
         $preflightTip.SetToolTip($hdrPreflight, 'Nothing missing. Click to check again.')
         Write-Log 'Pre-flight: nothing missing'
     }
+    $textWidth = [System.Windows.Forms.TextRenderer]::MeasureText($hdrPreflight.Text, $hdrPreflight.Font).Width
+    $hdrPreflight.Padding = [System.Windows.Forms.Padding]::Empty
+    $hdrPreflight.Size    = New-Object System.Drawing.Size(($textWidth + (Get-Scaled 8)), (Get-Scaled 20))
     Set-ControlTheme $hdrPreflight
     $hdrPreflight.Visible = $true
     Update-HeaderRight
@@ -159,7 +161,6 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
     $b.Size      = New-Size $script:SideWidth 38
     $b.TextAlign = 'MiddleLeft'
     $b.Padding   = New-Object System.Windows.Forms.Padding((Get-Scaled 42), 0, 0, 0)
-    $b.TabStop   = $false
     Set-Role $b 'Nav'
     $b.Add_Click({ $tabs.SelectedTab = $this.Tag.Page })
     # The page's icon, and a status dot from the Summary's checks (Summary.ps1's Set-PageStates): worst of the page's checks.
@@ -169,6 +170,7 @@ for ($i = 0; $i -lt $tabs.TabPages.Count; $i++) {
             $r = New-Object System.Drawing.Rectangle((Get-Scaled 16), 0, (Get-Scaled 20), $sender.Height)
             [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$sender.Tag.Icon, $iconFont, $r, $sender.ForeColor, $script:CenterFlags)
         }
+        Show-FocusRing $sender $e.Graphics
         $state = $script:PageStates[$sender.Tag.Page.Text]
         if (-not $state) { return }
         $e.Graphics.SmoothingMode = 'AntiAlias'

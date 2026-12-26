@@ -10,7 +10,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     if ($Ok) { Write-Host "PASS $Name" } else { Write-Host "FAIL $Name $Detail"; $script:fail++ }
 }
 
-# 1. Every file parses, and uses nothing Windows PowerShell 5.1 can't parse (the app runs on 5.1).
+# Every file parses, and uses nothing Windows PowerShell 5.1 can't parse (the app runs on 5.1).
 # The parse trees are kept by repo-relative path (forward slashes) for the later checks.
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -Filter *.ps1 | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' })
 $parsed = @{}
@@ -29,12 +29,12 @@ foreach ($f in $files) {
     Check "ps5.1 syntax $rel" ($ps7.Count -eq 0) (($ps7 | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Extent.Text)" }) -join '; ')
 }
 
-# 2. LoadOrder lists files that exist, and every tab file is listed.
+# LoadOrder lists files that exist, and every tab file is listed.
 $order = @(& (Join-Path $src 'LoadOrder.ps1'))
 foreach ($rel in $order) { Check "load order: $rel exists" (Test-Path -LiteralPath (Join-Path $src ($rel -replace '\\', '/'))) }
 foreach ($t in Get-ChildItem (Join-Path $src 'tabs') -Filter *.ps1) { Check "load order lists tabs\$($t.Name)" ($order -contains "tabs\$($t.Name)") }
 
-# 3. Pure helpers (src/lib/Validation.ps1, Sponsors.ps1).
+# Pure helpers (src/lib/Validation.ps1, Sponsors.ps1).
 . (Join-Path $src 'lib/Validation.ps1')
 . (Join-Path $src 'lib/Sponsors.ps1')
 foreach ($n in 'PC-01', 'A', 'abc123') { Check "Test-ComputerName '$n' valid" (Test-ComputerName $n) }
@@ -61,7 +61,7 @@ Check 'Get-SiteUsersState 0 users, none -> Warn' ((Get-SiteUsersState 0 @()) -eq
 Check 'Get-SiteUsersState 0 users, $null protocols -> Warn' ((Get-SiteUsersState 0 $null) -eq 'Warn')
 Check 'Get-SiteUsersState 2 users, non-SSO -> Good' ((Get-SiteUsersState 2 @($local)) -eq 'Good')
 
-# 4. Get-ResponseCode lives in a tab file (which needs WinForms), so lift just that function out via the AST.
+# Get-ResponseCode lives in a tab file (which needs WinForms), so lift just that function out via the AST.
 $capAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $src 'tabs/Capture.ps1'), [ref]$null, [ref]$null)
 $fn = $capAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-ResponseCode' }, $true)
 Invoke-Expression $fn.Extent.Text
@@ -71,7 +71,7 @@ foreach ($k in $cases.Keys) { $got = Get-ResponseCode $k; Check "Get-ResponseCod
 $appFunctions = @($parsed.Keys | Where-Object { $_ -like 'src/*' } | ForEach-Object {
     $parsed[$_].FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name })
 
-# 5. The build's inlining step (Build-Toolkit-Exe.ps1 without PS2EXE): markers found, result parses.
+# The build's inlining step (Build-Toolkit-Exe.ps1 without PS2EXE): markers found, result parses.
 # Returns the inlined script's parse tree.
 function Test-Inlined([string]$Entry, [string[]]$Order, [string]$Label) {
     $text = Get-Content -LiteralPath (Join-Path $root $Entry) -Raw
@@ -97,7 +97,7 @@ $edCalls = @($edOwn | ForEach-Object { $_.FindAll({ param($n) $n -is [System.Man
 $missing = @($edCalls | Where-Object { $edDefined -notcontains $_ -and $appFunctions -contains $_ })
 Check 'profile editor defines every toolkit function it calls' ($missing.Count -eq 0) ($missing -join ', ')
 
-# 6. Every variable the app reads is assigned somewhere, so a misspelled control name fails here instead of being $null at runtime.
+# Every variable the app reads is assigned somewhere, so a misspelled control name fails here instead of being $null at runtime.
 # Scope is ignored (all src files share one script scope), so this catches typos, not use-before-assign.
 $appFiles = @('Install-Toolkit.ps1') + @($order | ForEach-Object { 'src/' + ($_ -replace '\\', '/') })
 $asts = [ordered]@{}
@@ -128,7 +128,7 @@ $unknown = foreach ($rel in $asts.Keys) {
 }
 Check 'every variable read is assigned somewhere' (@($unknown).Count -eq 0) (($unknown | Select-Object -First 10) -join '; ')
 
-# 7. PSScriptAnalyzer: commands and parameters Windows PowerShell 5.1 lacks. Skipped where the module isn't installed.
+# PSScriptAnalyzer: commands and parameters Windows PowerShell 5.1 lacks. Skipped where the module isn't installed.
 if ($Quick) {
     Write-Host 'SKIP PSScriptAnalyzer (-Quick)'
 } elseif (Get-Module -ListAvailable PSScriptAnalyzer) {

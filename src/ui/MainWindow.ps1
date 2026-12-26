@@ -1,9 +1,8 @@
 # Main window: form, fonts, layout helpers and the hidden-strip TabControl that holds the pages (see src\tabs).
 # ui\Shell.ps1 adds the header, sidebar and status bar once every tab exists.
 
-# The window draws at the screen's real resolution (DPI aware) instead of being stretched from 96 DPI by Windows.
-# Layout numbers in the code are 100% (96 DPI) pixels: the helpers below turn them into screen pixels, and code
-# that sets sizes or positions itself uses Get-Scaled. Sizes read back from controls are already screen pixels.
+# The window is DPI aware, so layout numbers are 100% (96 DPI) pixels that the helpers (or Get-Scaled) turn into screen
+# pixels. Sizes read back from controls are already screen pixels.
 $script:ScreenScale = 1.0
 try {
     if (-not ('CdtDpi' -as [type])) {
@@ -60,6 +59,8 @@ $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Appearance = 'FlatButtons'
 $tabs.SizeMode   = 'Fixed'
 $tabs.ItemSize   = New-Object System.Drawing.Size(0, 1)
+# Its strip is hidden, so Tab would seem to stop nowhere.
+$tabs.TabStop    = $false
 
 # Adds a page; Shell.ps1 lists it in the sidebar with the Segoe MDL2 Assets glyph $Icon.
 function New-Page([string]$Text, [int]$Icon) {
@@ -78,7 +79,7 @@ function Select-Page([string]$Name) {
 }
 
 # Theme roles for controls that don't take the default colors (see Set-ControlTheme): Primary, Nav, Dim, Header,
-# AccentText, Accent, Line, Side, Surface, Status, Good, Bad, Warn, BadgeGood, BadgeBad, BadgeWarn.
+# AccentText, Accent, Line, Side, Surface, Status, EmptyNote, Good, Bad, Warn, BadgeGood, BadgeBad, BadgeWarn.
 $script:Roles = New-Object 'System.Collections.Generic.Dictionary[object,string]'
 function Set-Role($Control, [string]$Role) {
     if (-not $script:Roles.ContainsKey($Control)) { $Control.Add_Disposed({ [void]$script:Roles.Remove($this) }) }
@@ -138,6 +139,17 @@ function New-Label($Parent, [string]$Text, [int]$X, [int]$Y, [string]$Role, [int
     return $l
 }
 
+# Outlines the focused button or check box. ShowFocusCues (protected, hence reflection) is false until the keyboard is used.
+$script:FocusCues = [System.Windows.Forms.Control].GetProperty('ShowFocusCues', [System.Reflection.BindingFlags]'Instance, NonPublic')
+function Show-FocusRing($Control, $Graphics, $Color = $script:Theme.Accent, [int]$Left = 0) {
+    if (-not $Control.Focused -or -not $script:FocusCues.GetValue($Control, $null)) { return }
+    $width = Get-Scaled 2
+    $pen = New-Object System.Drawing.Pen($Color, $width)
+    $pen.Alignment = 'Inset'
+    $Graphics.DrawRectangle($pen, $Left, 0, ($Control.Width - $Left - 1), ($Control.Height - 1))
+    $pen.Dispose()
+}
+
 function New-Button($Parent, [string]$Text, [int]$X, [int]$Y, [int]$Width = 132, [switch]$Primary) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text     = $Text
@@ -146,8 +158,58 @@ function New-Button($Parent, [string]$Text, [int]$X, [int]$Y, [int]$Width = 132,
     if ($Primary) { Set-Role $b 'Primary' }
     # Flat buttons don't look disabled on their own, so the theme restyles them when this changes.
     $b.Add_EnabledChanged({ Set-ControlTheme $this })
+    # Windows picks its own color for disabled text, unreadable in the dark theme, so draw over it in the theme's.
+    $b.Add_Paint({
+        param($sender, $e)
+        if ($sender.Enabled) {
+            Show-FocusRing $sender $e.Graphics $(if ((Get-Role $sender) -eq 'Primary') { $script:Theme.AccentText } else { $script:Theme.Accent })
+            return
+        }
+        $r = [System.Drawing.Rectangle]::Inflate($sender.ClientRectangle, -2, -2)
+        $back = New-Brush $sender.BackColor
+        $e.Graphics.FillRectangle($back, $r)
+        $back.Dispose()
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $sender.Text, $sender.Font, $r, $sender.ForeColor, $script:CenterFlags)
+    })
     $Parent.Controls.Add($b)
     return $b
+}
+
+# Drawn in the theme's colors: Windows' own flat check mark barely shows in the dark theme.
+function New-CheckBox($Parent, [string]$Text, [int]$X, [int]$Y) {
+    $c = New-Object System.Windows.Forms.CheckBox
+    $c.Text        = $Text
+    $c.UseMnemonic = $false
+    $c.Location    = New-Point $X $Y
+    $textWidth = [System.Windows.Forms.TextRenderer]::MeasureText($Text, $script:UiFont).Width
+    $c.Size = New-Object System.Drawing.Size(($textWidth + (Get-Scaled 22)), (Get-Scaled 19))
+    $c.Add_Paint({
+        param($sender, $e)
+        $t = $script:Theme
+        $g = $e.Graphics
+        $g.Clear($sender.BackColor)
+        $d = Get-Scaled 12
+        $y = [int](($sender.Height - $d) / 2)
+        $fill = New-Brush $(if ($sender.Checked) { $t.Accent } else { $t.Input })
+        $edge = New-Object System.Drawing.Pen($(if ($sender.Checked) { $t.Accent } else { $t.Dim }))
+        $g.FillRectangle($fill, 0, $y, $d, $d)
+        $g.DrawRectangle($edge, 0, $y, $d, $d)
+        if ($sender.Checked) {
+            $g.SmoothingMode = 'AntiAlias'
+            $mark = New-Object System.Drawing.Pen($t.AccentText, (Get-Scaled 2))
+            $points = foreach ($p in @(0.2, 0.5), @(0.42, 0.72), @(0.82, 0.28)) { New-Object System.Drawing.PointF(($p[0] * $d), ($y + $p[1] * $d)) }
+            $g.DrawLines($mark, [System.Drawing.PointF[]]$points)
+            $mark.Dispose()
+            $g.SmoothingMode = 'Default'
+        }
+        $fill.Dispose(); $edge.Dispose()
+        $left = Get-Scaled 19
+        $r = New-Object System.Drawing.Rectangle($left, 0, ($sender.Width - $left), $sender.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $sender.Text, $sender.Font, $r, $sender.ForeColor, $script:CellFlags)
+        Show-FocusRing $sender $g $t.Accent (Get-Scaled 15)
+    })
+    $Parent.Controls.Add($c)
+    return $c
 }
 
 function Set-Mono($Control) { $Control.Font = $script:MonoFont }
@@ -161,12 +223,39 @@ function New-ListBox($Parent, [int]$X, [int]$Y, [int]$Width, [int]$Height) {
     return $l
 }
 
+# A dimmed line over a list that has nothing to show; '' removes it.
+$script:EmptyNotes = New-Object 'System.Collections.Generic.Dictionary[object,object]'
+function Set-EmptyNote($List, [string]$Text) {
+    $note = $null
+    if (-not $script:EmptyNotes.TryGetValue($List, [ref]$note)) {
+        if (-not $Text) { return }
+        $note = New-Label $List.Parent '' 0 0 'EmptyNote'
+        $top = if ($List -is [System.Windows.Forms.ListView]) { 29 } else { 5 }
+        $note.Location = New-Object System.Drawing.Point(($List.Left + (Get-Scaled 6)), ($List.Top + (Get-Scaled $top)))
+        $note.BringToFront()
+        Set-ControlTheme $note
+        $script:EmptyNotes[$List] = $note
+    }
+    $note.Text    = $Text
+    $note.Visible = [bool]$Text
+}
+
+# Owner-drawn lists don't work out how far they scroll sideways.
+function Update-ListExtent($List) {
+    $width = 0
+    foreach ($item in $List.Items) {
+        $width = [math]::Max($width, [System.Windows.Forms.TextRenderer]::MeasureText($List.GetItemText($item), $List.Font).Width)
+    }
+    $List.HorizontalExtent = $width + (Get-Scaled 4)
+}
+
 function New-ComboBox($Parent, [int]$X, [int]$Y, [int]$Width) {
     $c = New-Object System.Windows.Forms.ComboBox
     $c.DropDownStyle = 'DropDownList'
     $c.Location = New-Point $X $Y
     $c.Size     = New-Size $Width 24
     $Parent.Controls.Add($c)
+    $c.BringToFront()
     return $c
 }
 
@@ -176,6 +265,8 @@ function New-TextBox($Parent, [int]$X, [int]$Y, [int]$Width, [switch]$Mono) {
     $t.Size     = New-Size $Width 23
     if ($Mono) { Set-Mono $t }
     $Parent.Controls.Add($t)
+    # Controls added first are drawn on top, so a label above would cover the box's edge.
+    $t.BringToFront()
     return $t
 }
 

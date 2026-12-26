@@ -1,5 +1,3 @@
-# Tab: Users (SSCT site users and the SharedAdmin account)
-
 $tabUsers = New-Page 'Users' 0xE716
 
 function Add-Field($Parent, [string]$Label, [int]$Y) {
@@ -51,16 +49,19 @@ function Update-UserButtons {
 
 function Update-UsersTab {
     $userList.Items.Clear()
+    Set-EmptyNote $userList ''
     try {
         foreach ($u in (Get-SiteUsers)) { [void]$userList.Items.Add($u) }
+        if (-not $userList.Items.Count) { Set-EmptyNote $userList 'No site users yet.' }
     } catch {
         Show-Message "Could not list the SSCT users:`n$($_.Exception.Message)" 'Warning'
     }
+    Update-ListExtent $userList
     Update-UserButtons
     $btnSharedAdmin.Enabled = -not (Get-LocalUser -Name 'SharedAdmin' -ErrorAction SilentlyContinue)
     # Emptied rather than hidden: hiding the label would leave its status dot showing.
     if (Test-SsoOnly (Get-CaptureProtocols)) {
-        Set-StatusLabel $ssoNote 'Only SSO protocols are installed. Their users sign in with SSO, so local users are usually not needed.' 'Bad'
+        Set-StatusLabel $ssoNote 'Only SSO protocols are installed. Their users sign in with SSO, so local users are usually not needed.' 'Warn'
     } else { Set-StatusLabel $ssoNote '' '' }
 }
 

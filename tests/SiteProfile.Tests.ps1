@@ -107,6 +107,12 @@ Describe 'ConvertFrom-SiteProfile' {
         (Read-Profile '{bad').Profile | Should -BeNullOrEmpty
         (Read-Profile '[1]').Problems | Should -Be @('Expected { ... } at the top of the file')
     }
+
+    It 'does not quote a broken file, which may hold a password' {
+        $r = Read-Profile '{"PhotographerPassword":"sunflower" "Site":"045"}'
+        $r.Profile | Should -BeNullOrEmpty
+        $r.Problems | Should -Be @('Not valid JSON. Check for a missing comma, quote or bracket.')
+    }
 }
 
 Describe 'Get-SetupSteps' {

@@ -1,6 +1,5 @@
-# Files loaded by Install-Toolkit.ps1, in order (paths relative to src\).
-# Build-Toolkit-Exe.ps1 reads this same list to inline the files into the single-file exe.
-# Sidebar order follows the order of the tabs\ entries; ui\Shell.ps1 comes after them.
+# Files Install-Toolkit.ps1 loads, in order; Build-Toolkit-Exe.ps1 inlines this same list into the exe.
+# The order of the tabs\ entries is the sidebar order; ui\Shell.ps1 comes after them.
 @(
     'lib\Log.ps1'
     'lib\Validation.ps1'

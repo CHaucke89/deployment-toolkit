@@ -64,4 +64,11 @@ Describe 'Get-PageStates' {
         (Get-PageStates @{} @($set, $unset))['Cleanup Tool'] | Should -BeExactly 'Warn'
         (Get-PageStates @{} $null).Count | Should -Be 0
     }
+
+    It 'warns on the Cleanup Tool when a version needs cleanup, even with every Site ID set' {
+        $set = [pscustomobject]@{ SiteID = '1001' }
+        (Get-PageStates @{} @($set) 1)['Cleanup Tool'] | Should -BeExactly 'Warn'
+        (Get-PageStates @{} @() 1)['Cleanup Tool'] | Should -BeExactly 'Warn'
+        (Get-PageStates @{} @($set) 0)['Cleanup Tool'] | Should -BeExactly 'Good'
+    }
 }

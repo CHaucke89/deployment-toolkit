@@ -24,6 +24,9 @@ function Update-CleanupLists {
     foreach ($v in (Get-CaptureVersions)) {
         if ($v.Dirty) { [void]$dirtyList.Items.Add($v) } else { [void]$cleanList.Items.Add($v) }
     }
+    $any = $dirtyList.Items.Count + $cleanList.Items.Count
+    Set-EmptyNote $dirtyList $(if ($dirtyList.Items.Count) { '' } elseif ($any) { 'No versions need cleanup.' } else { 'No Capture data on this computer.' })
+    Set-EmptyNote $cleanList $(if ($cleanList.Items.Count -or -not $any) { '' } else { 'No clean versions.' })
     for ($i = 0; $i -lt $dirtyList.Items.Count; $i++) { $dirtyList.SetSelected($i, $true) }
     $btnClean.Enabled = ($dirtyList.SelectedItems.Count -gt 0)
 }
@@ -48,7 +51,7 @@ $btnClean.Add_Click({
     if (-not (Test-CaptureInstallIdle)) { return }
 
     $names = ($selected | ForEach-Object { $_.Display }) -join "`n"
-    if (-not (Confirm-Message "Clean the database for:`n$names`n`nThis deletes site data and cannot be undone." 'Warning')) { return }
+    if (-not (Confirm-Message "Clean the database for:`n$names`n`nThis deletes site data and cannot be undone." 'Warning' -DefaultNo)) { return }
 
     try {
         foreach ($v in $selected) {
