@@ -75,6 +75,34 @@ Describe 'Invoke-SetupSteps' {
     }
 }
 
+Describe 'Test-CaptureReady' {
+    BeforeAll {
+        # Results: one letter per finished step, o = ok, f = failed.
+        function Test-Ready([string[]]$Kinds, [string]$Results, [bool]$Restart = $false) {
+            $state = @{ Restart = $Restart; Results = @{} }
+            for ($i = 0; $i -lt $Results.Length; $i++) { $state.Results[$i] = New-StepResult ($Results[$i] -eq 'o') '' }
+            Test-CaptureReady $state @($Kinds | ForEach-Object { [pscustomobject]@{ Kind = $_ } })
+        }
+    }
+
+    It 'is ready while the steps after Capture still run' {
+        Test-Ready 'LogMeIn', 'Capture', 'ResolveMdm' 'o' | Should -BeFalse
+        Test-Ready 'LogMeIn', 'Capture', 'ResolveMdm' 'oo' | Should -BeTrue
+        Test-Ready 'LogMeIn', 'Capture', 'ResolveMdm' 'oof' | Should -BeTrue
+    }
+
+    It 'waits for the last installer' {
+        Test-Ready 'Capture', 'Capture', 'ResolveMdm' 'o' | Should -BeFalse
+        Test-Ready 'Capture', 'Capture', 'ResolveMdm' 'oo' | Should -BeTrue
+    }
+
+    It 'is not ready after a failed install, with a restart pending or without Capture' {
+        Test-Ready 'Capture', 'ResolveMdm' 'f' | Should -BeFalse
+        Test-Ready 'Capture', 'ResolveMdm' 'o' $true | Should -BeFalse
+        Test-Ready 'LogMeIn', 'ResolveMdm' 'oo' | Should -BeFalse
+    }
+}
+
 Describe 'Setup resume note' {
     It 'gives the profile path once' {
         $file = Join-Path $TestDrive 'data/setup-resume.json'

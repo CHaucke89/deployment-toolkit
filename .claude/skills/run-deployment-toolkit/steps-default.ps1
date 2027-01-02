@@ -13,7 +13,23 @@ Save-Shot 'response-code'
 Select-Tab 'Computer'
 Set-Text $nameBox '-bad-'
 Invoke-Click $btnName
-if ($script:dialogs -ne 1) { throw "Expected 1 dialog, saw $script:dialogs" }
+if ($script:dialogs -ne 1 -or $script:dialogText -notmatch 'not a valid computer name') { throw "Expected the invalid name warning, saw $script:dialogs dialog(s): $script:dialogText" }
+
+# Summary: No User Sheet asks for initials first, then adds its note to the comments, once.
+Select-Tab 'Summary'
+$before = $script:dialogs
+Invoke-Click $btnNoSheet
+if ($script:dialogs -ne $before + 1 -or $commentsBox.Text) { throw 'No User Sheet should ask for initials and add nothing' }
+Set-Text $initialsBox 'AB'
+Set-Text $commentsBox 'Example comment'
+Invoke-Click $btnNoSheet
+Invoke-Click $btnNoSheet
+Write-Host "no user sheet: '$($commentsBox.Text -replace "`r`n", ' | ')'"
+if ($commentsBox.Text -cnotmatch '^No user sheet provided\. AB \d{2}[A-Z]{3}\d{4}\r\nExample comment$') { throw 'The no user sheet note is wrong' }
+if (-not (Get-SummaryText).Contains("Comments: $($commentsBox.Text)")) { throw 'The note is missing from the report text' }
+Save-Shot 'no-user-sheet'
+Set-Text $initialsBox ''
+Set-Text $commentsBox ''
 
 # Dark theme: one shot per tab, then back to light. The choice is saved to settings.json each time.
 $chkDark.Checked = $true
@@ -69,7 +85,8 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $
     ForEach-Object { Write-Host "stopping reopened toolkit $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force }
 $left = Get-ScheduledTask -TaskName $script:ReopenTask -ErrorAction SilentlyContinue
 Write-Host "reopen task after run: $(if ($left) { "still there, last result $(($left | Get-ScheduledTaskInfo).LastTaskResult)" } else { 'removed' })"
-if (-not $opened) { Write-Host 'reopen task run: the toolkit did not log opening on Computer (runner session may not allow it)' }
+if (-not $opened) { throw 'The reopened toolkit did not log opening on Computer' }
+if ($left) { throw 'The reopened toolkit did not remove its task' }
 
 # Load-time removal, without running the task.
 Register-ReopenTask 'Computer'
@@ -77,14 +94,14 @@ Register-ReopenTask 'Computer'
 if (Get-ScheduledTask -TaskName $script:ReopenTask -ErrorAction SilentlyContinue) { throw 'Reopen task was not removed at load' }
 Write-Host 'reopen task removed at load: ok'
 
-# Release check (exe only, so stand in as an exe v3.0.0 with its header version label).
+# Release check (exe only, so stand in as an exe v0.1.0 with its header version label).
 function Wait-ReleaseCheck { for ($i = 0; $i -lt 40 -and -not $script:releaseCheck.Done; $i++) { Wait-UI 500 } }
-$toolkitVersion = '3.0.0.0'; $verText = 'v3.0.0'
+$toolkitVersion = '0.1.0.0'; $verText = 'v0.1.0'
 $hdrVer = New-Label $header $verText 0 16 'Dim'
 Set-Mono $hdrVer
 $hdrVer.Left = $client.Width - $hdrVer.PreferredWidth - 16
 Set-ControlTheme $hdrVer
-# Reads the real version gist (text/plain JSON); any release after v3.0.0 shows the link.
+# Reads the real version gist (text/plain JSON); any release after v0.1.0 shows the link.
 $realApi = $script:ReleaseApi
 $sw = [Diagnostics.Stopwatch]::StartNew(); Start-ReleaseWatch; $sw.Stop()
 Write-Host "release check start took $($sw.ElapsedMilliseconds) ms"
@@ -103,10 +120,10 @@ $script:ReleaseApi = 'https://nonexistent.invalid/releases/latest'
 Start-ReleaseWatch
 Wait-ReleaseCheck
 Write-Host "release check offline: error $($script:releaseCheck.Error)"
-if ($script:hdrUpdate) { throw 'No update link expected when the check fails' }
+if (-not $script:releaseCheck.Error -or $script:hdrUpdate) { throw 'An unreachable server should be an error with no update link' }
 
-# Missing or private repo (404): unavailable, not an error, no link.
-$script:ReleaseApi = 'https://api.github.com/repos/CHaucke89/no-such-repo-cdt/releases/latest'
+# Missing gist (404): unavailable, not an error, no link. (api.github.com answers 403 when the runner's IP is rate limited.)
+$script:ReleaseApi = 'https://gist.githubusercontent.com/CHaucke89/00000000000000000000000000000000/raw/cdt-version.json'
 Start-ReleaseWatch
 Wait-ReleaseCheck
 Write-Host "release check 404: unavailable $($script:releaseCheck.State.Unavailable) error $($script:releaseCheck.Error)"
@@ -214,6 +231,46 @@ Wait-Tasks 60
 $results = $script:setupRun.State.Results
 Write-Host "setup run stopped: $($results.Count) result(s), first '$($results[0].Text)'"
 if ($results.Count -ne 1 -or $results[0].Ok) { throw 'Expected the run to stop at Resolve MDM' }
+
+# Capture is offered as soon as it is installed, while the next step still runs. Stand-in steps: Capture ends at once, the rest take 4 s.
+function Invoke-SetupStep($Step, $Context) {
+    if ($Step.Kind -ne 'Capture') { Start-Sleep -Seconds 4 }
+    return New-StepResult $true 'Done'
+}
+$offerRun = @([array]::IndexOf($kinds, 'Capture'), [array]::IndexOf($kinds, 'ResolveMdm'))
+$before = $script:dialogs
+Start-SetupRun $offerRun
+while ($script:dialogs -eq $before -and (Test-TaskRunning $script:setupRun)) { Wait-UI 50 }
+$midRun = Test-TaskRunning $script:setupRun
+Save-Shot 'setup-capture-offered'
+Wait-Tasks 60
+Write-Host "capture offer: while running $midRun, dialogs $before -> $script:dialogs"
+if (-not $midRun -or $script:dialogs -ne $before + 2) { throw 'Expected the Capture offer mid-run, then the finish message' }
+
+# The run ends while the offer is still open: the finish message waits for the answer.
+Update-Setup
+Wait-Tasks 60
+$before = $script:dialogs
+$script:lateBoxes = 0
+$lateWatch = New-Object System.Windows.Forms.Timer
+$lateWatch.Interval = 200
+$lateWatch.Add_Tick({
+    if (-not $script:setupRun.Done -or -not $script:setupRun.State.Offering) { return }
+    $script:openBoxes = 0
+    $count = { param($h, $l) if ([DrvWin]::IsWindowVisible($h) -and [DrvWin]::Cls($h) -eq '#32770') { $script:openBoxes++ }; return $true }
+    [void][DrvWin]::EnumThreadWindows([DrvWin]::GetCurrentThreadId(), $count, [IntPtr]::Zero)
+    $script:lateBoxes = [math]::Max($script:lateBoxes, $script:openBoxes)
+})
+$dlgTimer.Interval = 8000
+$lateWatch.Start()
+Start-SetupRun $offerRun
+while ($script:dialogs -eq $before) { Wait-UI 50 }
+$lateWatch.Stop()
+$dlgTimer.Interval = 300
+Wait-Tasks 60
+Write-Host "late capture answer: boxes open after the run ended $script:lateBoxes, dialogs $before -> $script:dialogs, refresh $($btnSetupRefresh.Enabled)"
+if ($script:lateBoxes -ne 1 -or $script:dialogs -ne $before + 2 -or -not $btnSetupRefresh.Enabled) { throw 'Expected the finish message to wait for the Capture offer' }
+. (Join-Path $root 'src\lib\SetupRun.ps1')
 Remove-Item -LiteralPath $profilePath
 
 # A .NET error box (not a #32770 dialog) would hang the run, so this logs and closes any such window.

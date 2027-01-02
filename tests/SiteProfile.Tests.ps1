@@ -58,6 +58,19 @@ Describe 'Find-SiteProfile' {
         @(Find-SiteProfile '' @($usb.FullName) 'DESKTOP-1234').Count | Should -Be 2
     }
 
+    It 'counts each profile once when the toolkit runs from the USB drive' {
+        $usb = New-Item (Join-Path $TestDrive 'same') -ItemType Directory
+        1..7 | ForEach-Object { Set-Content (Join-Path $usb "ABC123X045-$_.json") '{}' }
+        @(Find-SiteProfile $usb.FullName @($usb.FullName) 'DESKTOP-1234').Count | Should -Be 7
+    }
+
+    It 'uses the toolkit folder''s copy of a profile that is also on the USB drive' {
+        $toolkit = New-Item (Join-Path $TestDrive 'copy') -ItemType Directory
+        $usb = New-Item (Join-Path $TestDrive 'original') -ItemType Directory
+        foreach ($dir in $toolkit, $usb) { Set-Content (Join-Path $dir 'ABC123X045-1.json') '{}' }
+        Find-SiteProfile $toolkit.FullName @($usb.FullName) 'DESKTOP-1234' | Should -Be (Join-Path $toolkit.FullName 'ABC123X045-1.json')
+    }
+
     It 'is $null when there is no profile' {
         Find-SiteProfile (Join-Path $TestDrive 'none') @() | Should -BeNullOrEmpty
     }
@@ -88,6 +101,9 @@ Describe 'ConvertFrom-SiteProfile' {
         $r.Problems.Count | Should -Be 6
         $r.Profile.Site | Should -BeExactly 'Kept'
         $r.Profile.TimeZone | Should -BeNullOrEmpty
+        $r.Profile.Sponsor | Should -BeNullOrEmpty
+        $r.Profile.ComputerName | Should -BeNullOrEmpty
+        $r.Profile.Scripts.Count | Should -Be 0
         @($r.Profile.Users).Count | Should -Be 0
     }
 
@@ -193,9 +209,13 @@ Describe 'Get-SiteProfileFields and ConvertTo-SiteProfileJson' {
         $out = ConvertTo-SiteProfileJson (Get-SiteProfileFields $json)
         $r = Read-Profile $out
         $r.Problems | Should -BeNullOrEmpty
+        $r.Profile.Site | Should -BeExactly '045'
         $r.Profile.ComputerName | Should -BeExactly 'ABC123X045-1'
+        $r.Profile.TimeZone | Should -BeExactly 'Eastern Standard Time'
+        $r.Profile.Sponsor | Should -BeExactly 'Acme'
         $r.Profile.Installers | Should -Be @('Study (v6.1.0)')
         $r.Profile.Users[0].FullName | Should -BeExactly 'Dr. Jane Doe'
+        $r.Profile.Scripts['BGInfo'] | Should -BeTrue
         $r.Profile.Scripts['Reboot script'] | Should -BeFalse
         $r.Profile.ResolveMdm | Should -BeTrue
         $r.Profile.PhotographerPassword | Should -BeExactly 'sunflower'

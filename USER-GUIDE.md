@@ -23,7 +23,7 @@ rights.
 ### The Window
 
 - **Header**: the app name, this computer's name and, on the right, the
-  toolkit version (for example `v4.0.1`, or `v4.0.1+5` for a build made 5
+  toolkit version (for example `v1.0.0`, or `v1.0.0+5` for a build made 5
   changes after that release). When a newer release is out, **Update
   available** shows next to the version; click it to open the release page.
 - **Pre-flight badge**: left of the version, the toolkit says whether
@@ -94,6 +94,9 @@ profile, and can do it all for you.
 - After the rename, Run All restarts the computer. Sign in again with the
   same account: the toolkit opens on the Setup page and carries on with the
   rest by itself.
+- As soon as Capture is installed, the toolkit offers to open it and
+  fill in the trainer login. You can sign in while Run All finishes the rest,
+  such as Resolve MDM.
 - When an install needs a restart, the toolkit offers one at the end and opens
   again on the Setup page after you sign in.
 
@@ -206,11 +209,12 @@ Removes leftover Capture data to prep for shipment.
 
 - Versions that still have site data are listed under **Needs cleanup** and
   are already selected. Click **Clean Selected** and confirm.
-- After cleaning, Capture opens for each cleaned version. Set the
-  Site ID, then close Capture to move on to the next one.
+- After cleaning, Capture opens for each cleaned version with the
+  trainer login filled in. Type the password, set the Site ID, then close
+  Capture to move on to the next one.
 - Finally, all site users are set to change their password at next sign-in.
-- **Set Site IDs** opens every installed version in turn, so you can set the
-  Site ID without cleaning.
+- **Set Site IDs** opens every installed version in turn the same way, so you
+  can set the Site ID without cleaning.
 
 Registered users are always kept.
 
@@ -228,7 +232,9 @@ A final check of the whole setup, and the QC report.
    **Refresh** to check again yourself. Double-click a check (or a
    protocol), or select it and press Enter, to go to the page that fixes it.
    Service tag, Model and Wi-Fi have no page.
-2. Enter your initials and any comments.
+2. Enter your initials and any comments. If you weren't given a user sheet
+   for the site, click **No User Sheet**: it adds a note with your initials
+   and today's date to the comments.
 3. Click **Save Report** and pick where to save it. It saves a picture of
    the window (JPG), a text file with the same details and a copy of the
    toolkit log, all with the same name.

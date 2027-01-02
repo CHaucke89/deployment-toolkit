@@ -36,7 +36,7 @@ code for `00000001` (must be `10000000`), an invalid computer name that raises o
 tab again in the dark theme (`NN-<tab>-dark.png`, plus one real screen capture of Summary, since
 `DrawToBitmap` ignores the dark title bar and scroll bars), a return to light, then `-StartPage` and the
 `DeployToolkit Reopen` restart task (registered, run once by hand, removed at load), then the GitHub release check as
-an exe `v3.0.0` (update link in light and dark, then an unreachable server that must show no link).
+an exe `v0.1.0` (update link in light and dark, then an unreachable server that must show no link).
 
 ```bash
 git push -u origin <branch>

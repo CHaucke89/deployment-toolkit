@@ -57,7 +57,8 @@ Describe 'Remove-CaptureDataExceptProtected' {
     BeforeEach {
         $db = Join-Path $TestDrive 'Databases'
         Remove-Item -LiteralPath $db -Recurse -Force -ErrorAction SilentlyContinue
-        foreach ($f in 'Registered_Users.sdf', 'site.sdf', 'Study A\1\photo.jpg', 'Study A\Registered_Users.sdf', 'Study A\study.sdf', 'Study B\2\photo.jpg') {
+        foreach ($f in 'Registered_Users.sdf', 'site.sdf', 'Study A\1\photo.jpg', 'Study A\Registered_Users.sdf', 'Study A\study.sdf', 'Study B\2\photo.jpg',
+            'Study C\3\Registered_Users.sdf', 'Study C\3\photo.jpg') {
             $path = Join-Path $db $f
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
             Set-Content -LiteralPath $path -Value $f
@@ -68,6 +69,7 @@ Describe 'Remove-CaptureDataExceptProtected' {
     It 'keeps every Registered_Users.sdf' {
         Join-Path $db 'Registered_Users.sdf' | Should -Exist
         Join-Path $db 'Study A\Registered_Users.sdf' | Should -Exist
+        Join-Path $db 'Study C\3\Registered_Users.sdf' | Should -Exist
     }
 
     It 'deletes everything else' {
@@ -75,6 +77,7 @@ Describe 'Remove-CaptureDataExceptProtected' {
         Join-Path $db 'Study A\study.sdf' | Should -Not -Exist
         Join-Path $db 'Study A\1' | Should -Not -Exist
         Join-Path $db 'Study B' | Should -Not -Exist
+        Join-Path $db 'Study C\3\photo.jpg' | Should -Not -Exist
     }
 }
 

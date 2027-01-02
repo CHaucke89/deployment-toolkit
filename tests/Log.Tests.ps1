@@ -16,7 +16,7 @@ Describe 'Write-Log' {
 
     It 'creates the folder and writes a timestamped line with the level' {
         Write-Log 'Renamed the computer' 'warn'
-        Get-Content -LiteralPath $script:LogFile | Should -Match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[WARN\] Renamed the computer$'
+        Get-Content -LiteralPath $script:LogFile | Should -MatchExactly '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[WARN\] Renamed the computer$'
     }
 
     It 'replaces every secret with ****' {

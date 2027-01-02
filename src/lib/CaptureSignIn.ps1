@@ -29,18 +29,26 @@ function Find-AutomationElement($Parent, [string]$AutomationId) {
 }
 
 # Starts Capture unless that version is already open, presses Setup, fills in the user box and puts the cursor
-# in the password box. Sets $State.Outcome to 'Filled', or 'Timeout' when the sign-in page never showed.
+# in the password box. Sets $State.Outcome to 'Filled', 'NotOpened' when Capture could not start, 'Closed' when it was
+# closed first, or 'Timeout' when the sign-in page never showed.
 function Invoke-CaptureSignIn([string]$Exe, [string]$Login, $State, [int]$TimeoutSeconds = 90) {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    if (-not (Get-CaptureProcess $Exe)) {
-        Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -Parent $Exe) | Out-Null
+    $State.Outcome = 'NotOpened'
+    $proc = Get-CaptureProcess $Exe
+    if (-not $proc) {
+        try { $proc = Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -Parent $Exe) -PassThru -ErrorAction Stop }
+        catch { $State.LastError = $_.Exception.Message; return }
     }
     $State.Outcome = 'Timeout'
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
-        $proc = Get-CaptureProcess $Exe
-        if (-not $proc -or $proc.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+        if ($proc.HasExited) {
+            $proc = Get-CaptureProcess $Exe
+            if (-not $proc) { $State.Outcome = 'Closed'; return }
+        }
+        $proc.Refresh()   # MainWindowHandle is cached
+        if ($proc.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         # The window changes pages under us, so an element can vanish between finding and using it: try again.
         try {
             $win = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
@@ -74,7 +82,7 @@ function New-CaptureSignInScript([string]$Exe, [string]$Login) {
 # Runs the sign-in in a hidden powershell.exe. UI Automation loads WPF, which makes its process DPI aware: in the
 # toolkit's own process that rescales every font in the window. Sets $State.Outcome and $State.LastError.
 function Invoke-CaptureSignInIsolated([string]$Exe, [string]$Login, $State) {
-    $State.Outcome = 'Timeout'
+    $State.Outcome = 'NotOpened'
     $script = New-CaptureSignInScript $Exe $Login
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

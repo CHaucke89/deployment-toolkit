@@ -16,7 +16,7 @@ $hdrSep.Font = $hdrApp.Font
 $hdrComputer = New-Label $header $env:COMPUTERNAME ((Get-Unscaled ($hdrSep.Left + $hdrSep.PreferredWidth)) + 4) 16 'AccentText'
 $hdrComputer.Font = New-UiFont 'Consolas' 10.5
 
-# Release builds show the tag (v2.2.1); builds after it add the commit count (v2.2.1+5); untagged builds show dev.
+# Release builds show the tag (v1.0.0); builds after it add the commit count (v1.0.0+5); untagged builds show dev.
 $hdrVer = $null
 if ($isExe) {
     $v = $null

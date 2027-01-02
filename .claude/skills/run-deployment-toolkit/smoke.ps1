@@ -39,8 +39,8 @@ foreach ($t in Get-ChildItem (Join-Path $src 'tabs') -Filter *.ps1) { Check "loa
 . (Join-Path $src 'lib/Sponsors.ps1')
 foreach ($n in 'PC-01', 'A', 'abc123') { Check "Test-ComputerName '$n' valid" (Test-ComputerName $n) }
 foreach ($n in '', '-PC', 'PC-', '12345', 'ABCDEFGHIJKLMNOP', 'PC_01') { Check "Test-ComputerName '$n' invalid" (-not (Test-ComputerName $n)) }
-Check 'ConvertTo-PhotographerPassword' ((ConvertTo-PhotographerPassword 'Sun Flower 42!') -eq 'sunflower')
-Check 'ConvertTo-SiteUsername' ((ConvertTo-SiteUsername 'Jane' "O'Neil") -eq 'joneil')
+Check 'ConvertTo-PhotographerPassword' ((ConvertTo-PhotographerPassword 'Sun Flower 42!') -ceq 'sunflower')
+Check 'ConvertTo-SiteUsername' ((ConvertTo-SiteUsername 'Jane' "O'Neil") -ceq 'joneil')
 Check 'ConvertTo-SiteUsername blank last' ((ConvertTo-SiteUsername 'Jane' '') -eq '')
 $csv = "Sponsor,DeployID`n Zeta ,2`nAlpha,1`nNoId,"
 $sp = @(Get-Sponsors -Path (Join-Path $root 'no-such.csv') -EmbeddedCsv $csv)
@@ -61,12 +61,18 @@ Check 'Get-SiteUsersState 0 users, none -> Warn' ((Get-SiteUsersState 0 @()) -eq
 Check 'Get-SiteUsersState 0 users, $null protocols -> Warn' ((Get-SiteUsersState 0 $null) -eq 'Warn')
 Check 'Get-SiteUsersState 2 users, non-SSO -> Good' ((Get-SiteUsersState 2 @($local)) -eq 'Good')
 
+$got = Get-SignOff ' AB ' ([datetime]'2026-12-05')
+Check "Get-SignOff ' AB ' -> AB 05DEC2026" ($got -ceq 'AB 05DEC2026') "got $got"
+
+$got = Add-NoSheetNote (Add-NoSheetNote 'Hi' 'AB' ([datetime]'2026-12-05')) 'CD' ([datetime]'2026-12-06')
+Check 'Add-NoSheetNote replaces its note, keeps comments' ($got -ceq "No user sheet provided. CD 06DEC2026`r`nHi") "got $got"
+
 # Get-ResponseCode lives in a tab file (which needs WinForms), so lift just that function out via the AST.
 $capAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $src 'tabs/Capture.ps1'), [ref]$null, [ref]$null)
 $fn = $capAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-ResponseCode' }, $true)
 Invoke-Expression $fn.Extent.Text
 $cases = [ordered]@{ '00000001' = '10000000'; 'abcdef12' = '21FEDCBA'; '1234567' = '--------'; 'ZZZZZZZZ' = '--------' }
-foreach ($k in $cases.Keys) { $got = Get-ResponseCode $k; Check "Get-ResponseCode '$k' -> $($cases[$k])" ($got -eq $cases[$k]) "got $got" }
+foreach ($k in $cases.Keys) { $got = Get-ResponseCode $k; Check "Get-ResponseCode '$k' -> $($cases[$k])" ($got -ceq $cases[$k]) "got $got" }
 
 $appFunctions = @($parsed.Keys | Where-Object { $_ -like 'src/*' } | ForEach-Object {
     $parsed[$_].FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name })

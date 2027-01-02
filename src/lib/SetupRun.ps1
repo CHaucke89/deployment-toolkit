@@ -145,6 +145,18 @@ function Invoke-SetupStep($Step, [hashtable]$Context) {
     return New-StepResult $false "Unknown step '$($Step.Kind)'"
 }
 
+# $true once every Capture step in the run has succeeded and nothing needs a restart, so Capture can be opened.
+function Test-CaptureReady($State, [object[]]$Steps) {
+    if ($State.Restart) { return $false }
+    $found = $false
+    for ($i = 0; $i -lt $Steps.Count; $i++) {
+        if ($Steps[$i].Kind -ne 'Capture') { continue }
+        if (-not $State.Results[$i] -or -not $State.Results[$i].Ok) { return $false }
+        $found = $true
+    }
+    return $found
+}
+
 # Runs the steps in order and stops at the first that fails. $State.Current is the step running; $State.Results
 # holds each finished step's result; $State.Restart is set when any step needs a restart, $State.Reboot when one restarts now.
 function Invoke-SetupSteps($State, [object[]]$Steps, [hashtable]$Context) {
@@ -152,8 +164,9 @@ function Invoke-SetupSteps($State, [object[]]$Steps, [hashtable]$Context) {
         $State.Current = $i
         try { $r = Invoke-SetupStep $Steps[$i] $Context }
         catch { $r = New-StepResult $false $_.Exception.Message }
-        $State.Results[$i] = $r
+        # Restart before the result: the window reads both while the run goes on (Test-CaptureReady).
         if ($r.Restart) { $State.Restart = $true }
+        $State.Results[$i] = $r
         if ($r.Reboot) { $State.Reboot = $true; break }
         if (-not $r.Ok) { break }
     }

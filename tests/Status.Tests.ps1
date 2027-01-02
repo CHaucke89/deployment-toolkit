@@ -49,6 +49,45 @@ Describe 'Get-SiteUsersState' {
     }
 }
 
+Describe 'Get-SignOff' {
+    It 'puts trimmed initials before the date as DDMMMYYYY' {
+        Get-SignOff ' AB ' ([datetime]'2026-12-05') | Should -BeExactly 'AB 05DEC2026'
+    }
+
+    It 'gives just the date without initials' {
+        Get-SignOff '' ([datetime]'2026-12-29') | Should -BeExactly '29DEC2026'
+    }
+
+    It 'keeps English month names in another language' {
+        $old = [System.Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [System.Threading.Thread]::CurrentThread.CurrentCulture = 'de-DE'
+            Get-SignOff 'AB' ([datetime]'2026-05-01') | Should -BeExactly 'AB 01MAY2026'
+        } finally { [System.Threading.Thread]::CurrentThread.CurrentCulture = $old }
+    }
+}
+
+Describe 'Add-NoSheetNote' {
+    BeforeAll { $day = [datetime]'2026-12-31' }
+
+    It 'fills in empty comments' {
+        Add-NoSheetNote '' 'AB' $day | Should -BeExactly 'No user sheet provided. AB 31DEC2026'
+    }
+
+    It 'keeps comments already there, below the note' {
+        Add-NoSheetNote "Line 1`r`nLine 2" 'AB' $day | Should -BeExactly "No user sheet provided. AB 31DEC2026`r`nLine 1`r`nLine 2"
+    }
+
+    It 'replaces an earlier note instead of adding a second' {
+        $first = Add-NoSheetNote 'Line 1' 'AB' $day
+        Add-NoSheetNote $first 'CD' $day.AddDays(1) | Should -BeExactly "No user sheet provided. CD 01JAN2027`r`nLine 1"
+    }
+
+    It 'keeps text typed after an earlier note' {
+        Add-NoSheetNote 'No user sheet provided. AB 31DEC2026 Asked the PM.' 'AB' $day | Should -BeExactly "No user sheet provided. AB 31DEC2026`r`nAsked the PM."
+    }
+}
+
 Describe 'Get-PageStates' {
     It 'keeps the worst state per page and skips checks with no page' {
         $s = Get-PageStates @{ BitLocker = 'Good'; LogMeIn = 'Bad'; 'Resolve MDM' = 'Warn'; 'Wi-Fi' = 'Warn'; 'Site users' = 'Good' } @()

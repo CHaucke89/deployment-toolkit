@@ -204,7 +204,8 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
     foreach ($b in $btnRunAll, $btnRunStep, $btnEditProfile) { $b.Enabled = $false }
     Write-Log "Setup: running $(($steps | ForEach-Object { "$($_.Step) $($_.Target)" }) -join '; ')" 'INFO' (Get-SetupSecrets)
     $script:setupRun = Start-BackgroundTask -Name 'Setup run' -Installer -ArgumentList $steps, $context `
-        -State @{ Current = -1; Results = @{}; Restart = $false; Reboot = $false; All = [bool]$All; Indexes = $Indexes; Shown = @{}; TrainerLogin = $null } -Work {
+        -State @{ Current = -1; Results = @{}; Restart = $false; Reboot = $false; All = [bool]$All; Indexes = $Indexes; Steps = $steps; Shown = @{}
+            TrainerLogin = $null; Offered = $false; Offering = $false } -Work {
         param($State, $Steps, $Context)
         # Looking for USB drives takes a second or two, so it happens here instead of on the window's thread.
         $Context.InstallerRoots = @(@(Get-UsbDriveRoots) + @($scriptDir))
@@ -214,46 +215,69 @@ function Start-SetupRun([int[]]$Indexes, [switch]$All) {
         'Test-ResolveMdmEnrolled', 'Wait-ResolveMdmEnrolled', 'Sync-WindowsTime', 'Install-LogMeIn', 'Get-UsbDriveRoots',
         'Set-PhotographerPassword', 'Save-PhotographerPassword' `
       -Variables 'PhotographerPassFile', 'scriptDir', 'MdmPackage', 'MdmWaitMinutes', 'DefaultUserPassword', 'SiteUserGroup', 'HelperScripts' `
-      -OnTick { param($Task) Show-SetupRunProgress $Task } -OnDone {
+      -OnTick {
         param($Task)
         Show-SetupRunProgress $Task
-        $s = $Task.State
-        Set-SetupProfileButtons $true
-        $btnEditProfile.Enabled = [bool]$script:SetupLoadedPath
-        Update-TimeInfo
-        Update-PhotoLabel
-        for ($i = 0; $i -lt $s.Indexes.Count; $i++) {
-            $step = $script:SetupSteps[$s.Indexes[$i]]
-            if ($step.Kind -eq 'ComputerName' -and $s.Results[$i].Ok) { Show-PendingRename $step.Target }
-        }
-        if ($s.Reboot) {
-            # No message box here: the run carries on by itself after sign-in.
-            if ($s.All) { Save-SetupResume $script:SetupLoadedPath }
-            if (Restart-AndReopen 'Setup') { return }
-            Clear-SetupResume
-        }
-        $failed = @($s.Results.Keys | Where-Object { -not $s.Results[$_].Ok })
-        if ($Task.Error) { $text = "Setup stopped: $($Task.Error)"; $icon = 'Error' }
-        elseif ($failed.Count) {
-            $step = $script:SetupSteps[$s.Indexes[$failed[0]]]
-            $text = "Setup stopped at $($step.Step) ($($step.Target)):`n$($s.Results[$failed[0]].Text)"
-            $icon = 'Warning'
-        } else {
-            $noun = if ($s.Results.Count -eq 1) { 'step' } else { 'steps' }
-            $text = "Setup finished: $($s.Results.Count) $noun done."
-            $icon = 'Information'
-        }
-        $text += Format-TrainerCopied $s.TrainerLogin
-        if ($s.TrainerLogin -and -not $failed.Count -and -not $Task.Error -and -not $s.Restart) {
-            Write-Log $text
-            if (Confirm-Message "$text`n`nOpen Capture and fill in the trainer login now?" 'Information') { Start-CaptureSignIn }
-        } else { Show-Message $text $icon (Get-SetupSecrets) }
-        if ($s.Restart -and (Confirm-Message "A restart is needed to finish. Restart now?`nThe toolkit opens again on this page.") -and
-            (Restart-AndReopen 'Setup')) { return }
-        # After a failure the rows keep showing what happened; running again waits for Refresh to recheck them.
-        if ($failed.Count -or $Task.Error) { $script:setupStale = $true; return }
-        Update-Setup
+        Show-CaptureOffer $Task
+    } -OnDone {
+        param($Task)
+        Show-SetupRunProgress $Task
+        # The run can end while the Capture offer is still open; Show-CaptureOffer finishes up once it is answered.
+        if (-not $Task.State.Offering) { Complete-SetupRun $Task }
     }
+}
+
+# Offers to open Capture as soon as its last installer is done, while the steps after it keep running.
+function Show-CaptureOffer($Task) {
+    $s = $Task.State
+    if ($s.Offered -or $s.Results.Count -ge $s.Steps.Count -or -not (Test-CaptureReady $s $s.Steps)) { return }
+    $s.Offered = $true
+    $s.Offering = $true
+    $open = Confirm-Message ("Capture is installed. Setup is still running the remaining steps.$(Format-TrainerCopied $s.TrainerLogin)" +
+        "`n`nOpen Capture and fill in the trainer login now?") 'Information'
+    $s.Offering = $false
+    if ($open) { Start-CaptureSignIn }
+    if ($Task.Done) { Complete-SetupRun $Task }
+}
+
+# Reports how a finished run went, restarts if a step asked for it, and checks the steps again.
+function Complete-SetupRun($Task) {
+    $s = $Task.State
+    Set-SetupProfileButtons $true
+    $btnEditProfile.Enabled = [bool]$script:SetupLoadedPath
+    Update-TimeInfo
+    Update-PhotoLabel
+    for ($i = 0; $i -lt $s.Indexes.Count; $i++) {
+        $step = $script:SetupSteps[$s.Indexes[$i]]
+        if ($step.Kind -eq 'ComputerName' -and $s.Results[$i].Ok) { Show-PendingRename $step.Target }
+    }
+    if ($s.Reboot) {
+        # No message box here: the run carries on by itself after sign-in.
+        if ($s.All) { Save-SetupResume $script:SetupLoadedPath }
+        if (Restart-AndReopen 'Setup') { return }
+        Clear-SetupResume
+    }
+    $failed = @($s.Results.Keys | Where-Object { -not $s.Results[$_].Ok })
+    if ($Task.Error) { $text = "Setup stopped: $($Task.Error)"; $icon = 'Error' }
+    elseif ($failed.Count) {
+        $step = $script:SetupSteps[$s.Indexes[$failed[0]]]
+        $text = "Setup stopped at $($step.Step) ($($step.Target)):`n$($s.Results[$failed[0]].Text)"
+        $icon = 'Warning'
+    } else {
+        $noun = if ($s.Results.Count -eq 1) { 'step' } else { 'steps' }
+        $text = "Setup finished: $($s.Results.Count) $noun done."
+        $icon = 'Information'
+    }
+    if (-not $s.Offered) { $text += Format-TrainerCopied $s.TrainerLogin }
+    if (-not $s.Offered -and (Test-CaptureReady $s $s.Steps)) {
+        Write-Log $text (Get-LogLevel $icon) (Get-SetupSecrets)
+        if (Confirm-Message "$text`n`nOpen Capture and fill in the trainer login now?" $icon) { Start-CaptureSignIn }
+    } else { Show-Message $text $icon (Get-SetupSecrets) }
+    if ($s.Restart -and (Confirm-Message "A restart is needed to finish. Restart now?`nThe toolkit opens again on this page.") -and
+        (Restart-AndReopen 'Setup')) { return }
+    # After a failure the rows keep showing what happened; running again waits for Refresh to recheck them.
+    if ($failed.Count -or $Task.Error) { $script:setupStale = $true; return }
+    Update-Setup
 }
 
 # Marks the running step and each finished one in the list (and the log, once each).

@@ -21,6 +21,8 @@ permissions:
 jobs:
   screenshots:
     runs-on: windows-latest
+    env:
+      PESTER_VERSION: 5.9.2
     steps:
       - uses: actions/checkout@v5
 
@@ -28,13 +30,22 @@ jobs:
         shell: pwsh
         run: ./.claude/skills/run-deployment-toolkit/smoke.ps1
 
+      # Installing Pester from the PowerShell Gallery takes longer than the tests.
+      - name: Cache Pester
+        uses: actions/cache@v6
+        with:
+          path: ~\Documents\WindowsPowerShell\Modules\Pester
+          key: pester-${{ env.PESTER_VERSION }}
+
       # Windows PowerShell 5.1, the version the toolkit runs on.
       - name: Pester tests
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Install-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99 -Scope CurrentUser -Force -SkipPublisherCheck
-          Import-Module Pester -MinimumVersion 5.5.0 -MaximumVersion 5.99
+          if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version -eq $env:PESTER_VERSION })) {
+            Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION
           $config = New-PesterConfiguration
           $config.Run.Path = 'tests'
           $config.Run.Exit = $true

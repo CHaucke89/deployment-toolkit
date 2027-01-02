@@ -124,7 +124,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -SponsorsPath C
 powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -NoPrompt
 ```
 
-The EXE's version comes from the newest `v*` git tag plus the commits since it (`v2.2.1` with 5 newer commits becomes `2.2.1.5`, shown as `v2.2.1+5` in the window header). Without git or tags it is `0.0.0.0`, shown as `dev`. Pass `-Version` to set it yourself (a leading `v` is dropped and missing parts become `0`):
+The EXE's version comes from the newest `v*` git tag plus the commits since it (`v1.0.0` with 5 newer commits becomes `1.0.0.5`, shown as `v1.0.0+5` in the window header). Without git or tags it is `0.0.0.0`, shown as `dev`. Pass `-Version` to set it yourself (a leading `v` is dropped and missing parts become `0`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Build-Toolkit-Exe.ps1 -Version v1.2.0
@@ -150,7 +150,7 @@ Workflow: `.github/workflows/build.yml`
 
 - Trigger: every push (plus manual dispatch).
 - Runner: `windows-latest`.
-- Action: runs `Build-Toolkit-Exe.ps1` (versioned from the latest tag, for example `v2.2.1+5`), without a sponsor list or signing.
+- Action: runs `Build-Toolkit-Exe.ps1` (versioned from the latest tag, for example `v1.0.0+5`), without a sponsor list or signing.
 - Artifacts: `DeployToolkit.exe` and `DeployToolkit-ProfileEditor.exe` (each uploaded as the exe itself, not a zip).
 
 ### Secret Scan Workflow
@@ -216,7 +216,7 @@ Steps are listed in Run All order: computer name, Site Photographer password, ti
 
 When the run finishes it says how far it got. If a step needs a restart (a rename run on its own, or an installer exit code 1641 or 3010), it offers to restart and reopens the toolkit on the Setup page.
 
-If a Capture step succeeded and no restart is needed, the finish message also offers to open Capture and fill in the trainer login (see **Sign In as Trainer** below).
+As soon as the run's last Capture installer succeeds, and no restart is needed, a message offers to open Capture and fill in the trainer login (see **Sign In as Trainer** below) while the remaining steps, such as Resolve MDM, keep running. When Capture was the last step, or the run ended right after it, the finish message makes the offer instead.
 
 ### Computer Page
 
@@ -259,9 +259,9 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 
 - Lists `C:\ProgramData\ExampleImaging\Capture v*` versions, split into "needs cleanup" (a one-character site/PID folder exists under `Databases\*\`) and "already clean". Dirty versions are preselected.
 - After confirmation, for each selected version: deletes `SSCT_System_Data*.sdf`, `Temp`, and everything in `Databases` except `Registered_Users.sdf` (kept at any depth; registered users are never deleted by cleanup); clears `C:\Calibration Report`; removes 3D scanner calibration data for v3.4.0-v3.5.1; prefixes that version's `DiagLib` logs with `CU-`.
-- Opens each cleaned version's Capture (`C:\Program Files (x86)\Example Imaging Inc\<version>\Capture.exe`) so the Site ID can be set, and waits for it to close. If that EXE is missing, it warns you to set the Site ID manually.
+- Opens each cleaned version's Capture (`C:\Program Files (x86)\Example Imaging Inc\<version>\Capture.exe`) with the trainer login filled in, as **Sign In as Trainer** does, so the Site ID can be set, and waits for it to close. If the login can't be filled in, the waiting message says to paste it with Ctrl+V. If that EXE is missing, it warns you to set the Site ID manually.
 - Finally sets every local `SSCT` group member to change password at next logon. If that step fails, it reports that the databases were cleaned but the passwords were not expired.
-- **Set Site IDs** opens every installed version in turn so its Site ID can be set. First it copies `Registered_Users.sdf` from the first version that has one to versions that have none; an existing `Registered_Users.sdf` is never overwritten.
+- **Set Site IDs** opens every installed version in turn, also with the trainer login filled in, so its Site ID can be set. First it copies `Registered_Users.sdf` from the first version that has one to versions that have none; an existing `Registered_Users.sdf` is never overwritten.
 
 ### Summary Page
 
@@ -269,6 +269,7 @@ Ported from the Cleanup Tool in the older Setup Tool (`SetupTool.ps1`, not inclu
 - Double-clicking a check, or selecting it and pressing Enter, opens the page that fixes it (Computer name, Date and time and Time zone: Computer; BitLocker, LogMeIn and Resolve MDM: Remote Access; Capture; Site users: Users). Service tag, Model and Wi-Fi have no page. A protocol opens the Cleanup Tool for Set Site IDs.
 - The same checks put a dot next to Remote Access, Capture, Users and Cleanup Tool in the sidebar, colored by the page's worst check (a protocol with no Site ID, or a version that needs cleanup, makes the Cleanup Tool amber). Hovering over the page says what the color means.
 - Lists installed protocols with their version, SSO use, and the Site ID last logged by Capture (`C:\ProgramData\ExampleImaging\DiagLib`). A cleaned version shows "Not set" until its Site ID is set again.
+- **No User Sheet** (technician initials required) is for a computer that ships without a user sheet, so its site photographer password, time zone or users may not be set. It puts `No user sheet provided. AB 29DEC2026` (initials and today's date) at the top of the comments, keeping what is there. Clicking it again updates the note.
 - **Save Report** (technician initials required) saves a JPG picture of the window plus a `.txt` with the same name, containing every check, the protocols, initials and comments, and a copy of the toolkit log (`.log`, see [Log File](#log-file)).
 - **Open Log Folder** opens the toolkit's log folder (see [Log File](#log-file)).
 

@@ -1,5 +1,5 @@
 # Layout at a simulated display scale: run the driver with DEPLOYTOOLKIT_UI_SCALE set (screenshots.yml uses 1.5).
-# One shot per page in light and dark, then the profile editor, and a list of controls that spill out of their parent.
+# One shot per page in light and dark, then the profile editor, and a failure listing any controls that spill out of their parent.
 Write-Host "UI scale $script:UiScale (screen $script:ScreenScale, fonts x$script:FontScale)"
 $tag = 'x{0}' -f [int]($script:UiScale * 100)
 
@@ -17,6 +17,7 @@ function Get-Spills($Parent) {
 }
 
 Wait-Tasks
+$spills = @()
 foreach ($dark in $false, $true) {
     $chkDark.Checked = $dark
     Wait-UI 300
@@ -25,10 +26,11 @@ foreach ($dark in $false, $true) {
         $name = ($page.Text -replace '\W', '-').ToLower()
         if ($dark) { $name += '-dark' }
         Save-Shot "$tag-$name"
+        # Per page: the other pages' controls count as hidden.
+        if (-not $dark) { $spills += @(Get-Spills $form) }
     }
 }
 $chkDark.Checked = $false
-$spills = @(Get-Spills $form)
 
 $dlg = New-ProfileEditor $null
 $pe = $script:pe
@@ -46,5 +48,9 @@ $bmp.Dispose()
 $dlg.Close()
 
 Write-Host "window $($form.ClientSize), page area $($tabs.SelectedTab.ClientSize)"
-if ($spills.Count) { Write-Host "SPILL $($spills.Count) control(s) past their parent:"; $spills | ForEach-Object { Write-Host "  $_" } }
-else { Write-Host 'No control spills past its parent.' }
+$spills = @($spills | Select-Object -Unique)
+if ($spills.Count) {
+    $spills | ForEach-Object { Write-Host "  $_" }
+    throw "SPILL $($spills.Count) control(s) past their parent (screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size); a small one cuts the windows down)"
+}
+Write-Host 'No control spills past its parent.'

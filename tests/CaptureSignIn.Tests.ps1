@@ -35,6 +35,21 @@ Describe 'Get-CaptureVersionNumber' {
     }
 }
 
+Describe 'Invoke-CaptureSignIn' {
+    It 'reports a Capture that cannot start' {
+        $state = @{}
+        Invoke-CaptureSignIn (Join-Path $TestDrive 'missing.exe') 'PC-1\trainer' $state 5
+        $state.Outcome | Should -Be 'NotOpened'
+        $state.LastError | Should -Not -BeNullOrEmpty
+    }
+
+    It 'stops when Capture is closed before the sign-in page shows' {
+        $state = @{}
+        Invoke-CaptureSignIn (Join-Path $env:SystemRoot 'System32\whoami.exe') 'PC-1\trainer' $state 30
+        $state.Outcome | Should -Be 'Closed'
+    }
+}
+
 Describe 'New-CaptureSignInScript' {
     It 'is a script that defines the sign-in and calls it with quoted values' {
         $text = New-CaptureSignInScript "C:\O'Brien\Capture.exe" 'PC-1\trainer'

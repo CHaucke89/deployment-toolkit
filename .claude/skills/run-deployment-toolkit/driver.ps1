@@ -89,13 +89,15 @@ function Invoke-Click($Control) { $Control.PerformClick(); Wait-UI }
 
 # Answers message boxes. Timer ticks still run inside a MessageBox's modal loop, so this fires while one is open.
 $script:dialogs = 0
+$script:dialogText = ''   # the last one's text
 $dlgTimer = New-Object System.Windows.Forms.Timer
 $dlgTimer.Interval = 300
 $dlgTimer.Add_Tick({
     $h = [DrvWin]::FindDialog([DrvWin]::GetCurrentThreadId())
     if ($h -eq [IntPtr]::Zero) { return }
     $script:dialogs++
-    Write-Host ("dialog '{0}': {1}" -f [DrvWin]::Txt($h), ([DrvWin]::DialogText($h) -replace '\r?\n', ' | '))
+    $script:dialogText = [DrvWin]::DialogText($h) -replace '\r?\n', ' | '
+    Write-Host ("dialog '{0}': {1}" -f [DrvWin]::Txt($h), $script:dialogText)
     $r = New-Object DrvWin+RECT; [void][DrvWin]::GetWindowRect($h, [ref]$r)
     $bmp = New-Object System.Drawing.Bitmap([math]::Max(1, $r.R - $r.L), [math]::Max(1, $r.B - $r.T))
     $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc()

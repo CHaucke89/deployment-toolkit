@@ -21,10 +21,12 @@ function Find-SiteProfile([string]$ToolkitDir, [string[]]$UsbRoots, [string]$Com
             if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
         }
     }
-    return @(foreach ($dir in $dirs) {
+    $found = foreach ($dir in $dirs) {
         Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue |
-            Where-Object { Split-StudyComputerName $_.BaseName } | ForEach-Object { $_.FullName }
-    })
+            Where-Object { Split-StudyComputerName $_.BaseName }
+    }
+    # One per name: the toolkit folder can be the USB drive itself, or hold copies of its profiles.
+    return @($found | Group-Object Name | ForEach-Object { $_.Group[0].FullName })
 }
 
 # {Serial} becomes the service tag's letters and digits, shortened from the left so the name fits in 15 characters.

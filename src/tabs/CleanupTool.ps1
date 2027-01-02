@@ -37,12 +37,24 @@ $tabs.Add_SelectedIndexChanged({
     if ($tabs.SelectedTab -eq $tabClean) { Update-CleanupLists }
 })
 
-# Opens a Capture version and waits until it is closed again.
+# Opens a Capture version with the trainer login filled in and waits until it is closed again.
 function Wait-CaptureClosed([string]$Display, [string]$Exe) {
     $text = "Waiting for $Display to close..."
     Enter-Busy $text
-    try { [void](Invoke-WithProgress $Exe $null (Split-Path -Parent $Exe) 'Normal' $text) }
-    finally { Exit-Busy }
+    try {
+        Start-CaptureSignIn -Install ([pscustomobject]@{ Display = $Display; Exe = $Exe }) -Quiet
+        $task = $script:signInTask
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ((Test-TaskRunning $task) -or (Get-CaptureProcess $Exe)) {
+            $line = if ($task.Done -and $task.State.Outcome -ne 'Filled') { "Paste the login with Ctrl+V. $text" } else { $text }
+            Set-Status ("{0}`nElapsed: {1:mm\:ss}" -f $line, $sw.Elapsed)
+            Start-Sleep -Milliseconds 250
+        }
+        # The sign-in could not open it: open it without the login, which throws if Capture itself won't start.
+        if ($task.State.Outcome -eq 'NotOpened') {
+            [void](Invoke-WithProgress $Exe $null (Split-Path -Parent $Exe) 'Normal' $text)
+        }
+    } finally { Exit-Busy }
 }
 
 $btnClean.Add_Click({
@@ -67,7 +79,7 @@ $btnClean.Add_Click({
                 Show-Message "Cleaned $($v.Display), but Capture was not found at:`n$exe`nSet the Site ID manually." 'Warning'
                 continue
             }
-            Show-Message "Site ID MUST be set. Click OK to open $($v.Display)." 'Warning'
+            Show-Message "Site ID MUST be set. Click OK to open $($v.Display) with the trainer login filled in." 'Warning'
             Wait-CaptureClosed $v.Display $exe
         }
 
@@ -104,7 +116,7 @@ $btnSiteIds.Add_Click({
         Show-Message "Could not copy registered users:`n$($_.Exception.Message)" 'Warning'
     }
     foreach ($v in $installs) {
-        Show-Message "Set the Site ID in $($v.Display), then close it.`nClick OK to open it." 'Information'
+        Show-Message "Set the Site ID in $($v.Display), then close it.`nClick OK to open it with the trainer login filled in." 'Information'
         try { Wait-CaptureClosed $v.Display $v.Exe }
         catch { Show-Message "Could not open $($v.Display):`n$($_.Exception.Message)" 'Error' }
     }

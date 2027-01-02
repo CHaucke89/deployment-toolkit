@@ -31,7 +31,7 @@ Wait-UI 500
 # Header: placeholder computer name, and the version label a built exe shows.
 $hdrComputer.Text = 'SITE-PC-01'
 if (-not $hdrVer) {
-    $hdrVer = New-Label $header 'v4.0.1' 0 16 'Dim'
+    $hdrVer = New-Label $header 'v1.0.0' 0 16 'Dim'
     Set-Mono $hdrVer
     $hdrVer.Left = $form.ClientSize.Width - $hdrVer.PreferredWidth - 16
     Set-ControlTheme $hdrVer

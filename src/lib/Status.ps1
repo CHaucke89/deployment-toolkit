@@ -100,6 +100,18 @@ function Get-SiteUsersState([int]$UserCount, [object[]]$Protocols) {
     return 'Warn'
 }
 
+# Initials and date for a signed-off note, as in 'AB 29DEC2026' (English month names whatever Windows' language).
+function Get-SignOff([string]$Initials, [datetime]$Date) {
+    $day = $Date.ToString('ddMMMyyyy', [System.Globalization.CultureInfo]::InvariantCulture).ToUpperInvariant()
+    return "$($Initials.Trim()) $day".Trim()
+}
+
+# Puts the signed 'No user sheet provided.' note above the comments, where the report's picture shows it, replacing an earlier one.
+function Add-NoSheetNote([string]$Comments, [string]$Initials, [datetime]$Date) {
+    $rest = ($Comments -creplace 'No user sheet provided\.[^\r\n]*? \d{2}[A-Z]{3}\d{4}').Trim()
+    return "No user sheet provided. $(Get-SignOff $Initials $Date)`r`n$rest".Trim()
+}
+
 # helper scripts: scheduled task name and installer path (relative to the Scripts folder).
 $script:HelperScripts = @(
     [pscustomobject]@{ Name = 'Reboot script';         Task = 'RebootShutdown'; Installer = 'Reboot Script\wtrbt.bat' }

@@ -27,6 +27,7 @@ $grpReport.Controls.Add($commentsBox)
 
 $btnSummaryRefresh = New-Button $tabSummary 'Refresh' 20 488 110
 $btnLogFolder      = New-Button $tabSummary 'Open Log Folder' 138 488 130
+$btnNoSheet        = New-Button $tabSummary 'No User Sheet' 378 488 120
 $btnReport         = New-Button $tabSummary 'Save Report' 506 488 -Primary
 Set-EnterButton $initialsBox $btnReport
 
@@ -120,6 +121,14 @@ function Update-Summary {
         }
 }
 
+# True when the technician's initials are filled in; otherwise asks for them.
+function Test-Initials([string]$Action) {
+    if ($initialsBox.Text.Trim()) { return $true }
+    Show-Message "Enter your initials before $Action." 'Warning'
+    [void]$initialsBox.Focus()
+    return $false
+}
+
 function Get-SummaryText {
     $lines = @("QC report - $env:COMPUTERNAME", '')
     foreach ($item in $statusView.Items) { $lines += '{0}: {1}' -f $item.Text, $item.SubItems[1].Text }
@@ -133,6 +142,12 @@ function Get-SummaryText {
 }
 
 $btnSummaryRefresh.Add_Click({ Update-Summary })
+$btnNoSheet.Add_Click({
+    if (-not (Test-Initials 'adding the note')) { return }
+    $commentsBox.Text = Add-NoSheetNote $commentsBox.Text $initialsBox.Text (Get-Date)
+    # Without a set cursor, tabbing into the box selects the whole text and the next key would replace it.
+    $commentsBox.SelectionStart = $commentsBox.TextLength
+})
 
 # Opens the toolkit's log folder (DeployToolkit.log, plus DeployToolkit.1.log once the log has rolled over) in Explorer.
 $btnLogFolder.Add_Click({
@@ -161,11 +176,7 @@ $form.Add_Load({ Update-Summary })
 
 # Saves a JPG picture of the window, plus a .txt and a copy of the toolkit log with the same name.
 $btnReport.Add_Click({
-    if (-not $initialsBox.Text.Trim()) {
-        Show-Message 'Enter your initials before saving the report.' 'Warning'
-        [void]$initialsBox.Focus()
-        return
-    }
+    if (-not (Test-Initials 'saving the report')) { return }
     $dlg = New-Object System.Windows.Forms.SaveFileDialog
     $dlg.Filter   = 'JPEG image (*.jpg)|*.jpg'
     $dlg.FileName = 'QC_{0}_{1}' -f $env:COMPUTERNAME, (Get-Date -Format 'ddMMMyyyyHHmmss')

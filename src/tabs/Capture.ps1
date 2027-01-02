@@ -176,10 +176,12 @@ function Set-CaptureBusy([bool]$Busy) {
     $btnUsb.Enabled = (-not $Busy) -and ($null -ne $list.SelectedItem)
 }
 
-# Cleanup and Set Site IDs open and change Capture's files, so they wait for an install to finish.
+# Cleanup and Set Site IDs open and change Capture's files, so they wait for an install or sign-in to finish.
 function Test-CaptureInstallIdle {
-    if (-not $script:captureBusy) { return $true }
-    Show-Message 'Wait for the Capture install to finish first.' 'Warning'
+    if ($script:captureBusy) { $what = 'install' }
+    elseif (Test-TaskRunning $script:signInTask) { $what = 'sign-in' }
+    else { return $true }
+    Show-Message "Wait for the Capture $what to finish first." 'Warning'
     return $false
 }
 
@@ -208,20 +210,21 @@ $btnCopyTrainer.Add_Click({
     else { Set-StatusLabel $lblTrainer 'Could not copy to the clipboard. Try again.' 'Bad' }
 })
 
-# Opens Capture ($Version's install, else the newest) and fills in the trainer login (lib\CaptureSignIn.ps1).
-function Start-CaptureSignIn([string]$Version) {
+# Opens Capture ($Install, else $Version's install, else the newest) and fills in the trainer login
+# (lib\CaptureSignIn.ps1). -Quiet logs a failure without a message box.
+function Start-CaptureSignIn([string]$Version, $Install, [switch]$Quiet) {
     if (Test-TaskRunning $script:signInTask) { return }
-    $install = Select-CaptureInstall @(Get-CaptureInstalls) $Version
-    if (-not $install) {
+    if (-not $Install) { $Install = Select-CaptureInstall @(Get-CaptureInstalls) $Version }
+    if (-not $Install) {
         Set-StatusLabel $lblTrainer 'Capture is not installed.' 'Bad'
         return
     }
     $login = Get-TrainerLogin
     [void](Copy-TrainerLogin)
     $btnSignInTrainer.Enabled = $false
-    Set-StatusLabel $lblTrainer "Opening $($install.Display)..." ''
-    Write-Log "Opening $($install.Exe) to sign in as $login"
-    $script:signInTask = Start-BackgroundTask -ArgumentList $install.Exe, $login `
+    Set-StatusLabel $lblTrainer "Opening $($Install.Display)..." ''
+    Write-Log "Opening $($Install.Exe) to sign in as $login"
+    $script:signInTask = Start-BackgroundTask -ArgumentList $Install.Exe, $login -State @{ Quiet = [bool]$Quiet } `
         -Functions 'Invoke-CaptureSignInIsolated', 'New-CaptureSignInScript', 'Invoke-CaptureSignIn', 'Get-CaptureProcess', 'Find-AutomationElement' -Work {
         param($State, $Exe, $Login)
         Invoke-CaptureSignInIsolated $Exe $Login $State
@@ -235,8 +238,14 @@ function Start-CaptureSignIn([string]$Version) {
             Write-Log 'Filled in the trainer login in Capture'
             return
         }
+        if ($Task.State.Outcome -eq 'Closed') {
+            Set-StatusLabel $lblTrainer 'Capture was closed before the login was filled in.' 'Warn'
+            Write-Log 'Capture was closed before the trainer login was filled in'
+            return
+        }
         if (-not $why) { $why = "Capture's sign-in page did not appear." }
         Set-StatusLabel $lblTrainer 'Could not fill in the login. Paste it with Ctrl+V.' 'Warn'
+        if ($Task.State.Quiet) { Write-Log "Could not fill in the trainer login: $why" 'WARN'; return }
         Show-Message "Could not fill in the trainer login: $why`nIt is on the clipboard: paste it into Capture with Ctrl+V." 'Warning'
     }
 }
